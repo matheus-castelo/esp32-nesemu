@@ -62,39 +62,41 @@ struct gb_priv
 
 static struct gb_priv *s_priv = NULL;
 
+/* Cache de ponteiros diretos em IRAM: elimina milhoes de chamadas indiretas */
+static const uint8_t *s_rom_base       = NULL;
+static uint8_t       *s_cart_ram_base  = NULL;
+static size_t         s_cart_ram_size  = 0;
+static uint8_t       *s_fb_base        = NULL;
+
 /* ------------------------------------------------------------------ */
-/* Callbacks exigidos pelo Peanut-GB                                   */
+/* Callbacks criticos de desempenho em IRAM                           */
 /* ------------------------------------------------------------------ */
 
-/* Le um byte da ROM (acessada via mmap na flash -- sem copia). */
-static uint8_t gb_rom_read(struct gb_s *gb, const uint_fast32_t addr)
+/* Le um byte da ROM (acesso direto a flash via MMU mmap sem overhead de funcao). */
+IRAM_ATTR static uint8_t gb_rom_read(struct gb_s *gb, const uint_fast32_t addr)
 {
-   const uint8_t *rom = (const uint8_t *)romstore_data();
-
    (void)gb;
-   return rom[addr];
+   return s_rom_base[addr];
 }
 
-/* Le/escreve na cart RAM. */
-static uint8_t gb_cart_ram_read(struct gb_s *gb, const uint_fast32_t addr)
+/* Le/escreve na cart RAM em RAM interna. */
+IRAM_ATTR static uint8_t gb_cart_ram_read(struct gb_s *gb, const uint_fast32_t addr)
 {
-   struct gb_priv *p = (struct gb_priv *)gb->direct.priv;
-
-   if (NULL == p->cart_ram || addr >= p->cart_ram_size)
+   (void)gb;
+   if (NULL == s_cart_ram_base || addr >= s_cart_ram_size)
       return 0xFF;
 
-   return p->cart_ram[addr];
+   return s_cart_ram_base[addr];
 }
 
-static void gb_cart_ram_write(struct gb_s *gb, const uint_fast32_t addr,
-                              const uint8_t val)
+IRAM_ATTR static void gb_cart_ram_write(struct gb_s *gb, const uint_fast32_t addr,
+                                        const uint8_t val)
 {
-   struct gb_priv *p = (struct gb_priv *)gb->direct.priv;
-
-   if (NULL == p->cart_ram || addr >= p->cart_ram_size)
+   (void)gb;
+   if (NULL == s_cart_ram_base || addr >= s_cart_ram_size)
       return;
 
-   p->cart_ram[addr] = val;
+   s_cart_ram_base[addr] = val;
 }
 
 /* Erro de ROM: imprime e retorna. */
@@ -105,14 +107,13 @@ static void gb_error(struct gb_s *gb, const enum gb_error_e err,
    printf("[gb] erro %d (val=0x%04X)\n", (int)err, (unsigned)val);
 }
 
-/* Callback de linha do LCD: preenche o framebuffer. */
-static void gb_lcd_draw_line(struct gb_s *gb, const uint8_t *pixels,
-                             const uint_fast8_t line)
+/* Callback de scanline do LCD: preenche a linha do framebuffer. */
+IRAM_ATTR static void gb_lcd_draw_line(struct gb_s *gb, const uint8_t *pixels,
+                                       const uint_fast8_t line)
 {
-   struct gb_priv *p = (struct gb_priv *)gb->direct.priv;
-   uint8_t *dst = p->fb + (size_t)line * GB_LCD_W;
-
-   (void)memcpy(dst, pixels, GB_LCD_W);
+   (void)gb;
+   uint8_t *dst = s_fb_base + (size_t)line * GB_LCD_W;
+   memcpy(dst, pixels, GB_LCD_W);
 }
 
 /* ------------------------------------------------------------------ */
@@ -148,7 +149,7 @@ static const uint16_t s_dmg_palette[4] = {
 **   Share       -> Select
 **   D-pad       -> D-pad
 */
-static void gb_update_input(struct gb_s *gb)
+static uint16_t gb_update_input(struct gb_s *gb)
 {
    uint16_t btn = nes_input_poll();
 
@@ -163,16 +164,17 @@ static void gb_update_input(struct gb_s *gb)
    if (btn & INP_B)       gb->direct.joypad &= ~0x20;  /* B */
    if (btn & INP_SELECT)  gb->direct.joypad &= ~0x40;  /* Select */
    if (btn & INP_START)   gb->direct.joypad &= ~0x80;  /* Start */
+
+   return btn;
 }
 
 /* ------------------------------------------------------------------ */
 /* Verificacao de combo de saida                                        */
 /* ------------------------------------------------------------------ */
 
-static int gb_check_exit(void)
+static int gb_check_exit(uint16_t btn)
 {
    static int exit_count = 0;
-   uint16_t btn = nes_input_poll();
 
    if ((btn & INP_EXT_L1) && (btn & INP_EXT_R1) && (btn & INP_EXT_TRI))
    {
@@ -223,12 +225,18 @@ static struct gb_priv *gb_priv_alloc(void)
       return NULL;
    }
    memset(p->fb, 0, FB_PIXELS);
+   s_fb_base = p->fb;
 
    return p;
 }
 
 static void gb_priv_free(struct gb_priv *p)
 {
+   s_rom_base       = NULL;
+   s_cart_ram_base  = NULL;
+   s_cart_ram_size  = 0;
+   s_fb_base        = NULL;
+
    if (NULL == p)
       return;
 
@@ -272,6 +280,9 @@ extern "C" void gb_main(void)
    printf("[gb] heap livre antes: %u bytes\n",
           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 
+   /* Cache direto da ROM mapeada em flash */
+   s_rom_base = (const uint8_t *)romstore_data();
+
    /* 1) Aloca estruturas */
    s_priv = gb_priv_alloc();
    if (NULL == s_priv)
@@ -306,6 +317,8 @@ extern "C" void gb_main(void)
       {
          memset(s_priv->cart_ram, 0xFF, cart_ram_size);
          s_priv->cart_ram_size = cart_ram_size;
+         s_cart_ram_base       = s_priv->cart_ram;
+         s_cart_ram_size       = cart_ram_size;
          printf("[gb] cart RAM: %u bytes alocados\n", (unsigned)cart_ram_size);
       }
       else
@@ -313,6 +326,8 @@ extern "C" void gb_main(void)
          printf("[gb] aviso: sem RAM para cart RAM (%u bytes) -- progresso nao salvo\n",
                 (unsigned)cart_ram_size);
          s_priv->cart_ram_size = 0;
+         s_cart_ram_base       = NULL;
+         s_cart_ram_size       = 0;
       }
    }
 
@@ -335,15 +350,17 @@ extern "C" void gb_main(void)
    printf("[gb] iniciado. L1+R1+Tri para sair.\n");
 
    /* 7) Loop principal */
-   uint32_t frame = 0;
-   int64_t  t_start = esp_timer_get_time();  /* tempo de inicio do jogo */
-   int64_t  fps_t   = t_start;               /* tempo de referencia do fps log */
-   uint32_t fps_f   = 0;                     /* frames desde ultimo log */
+   uint32_t frame     = 0;
+   int64_t  target_us = esp_timer_get_time();
+   int64_t  fps_t     = target_us;
+   uint32_t fps_f     = 0;
 
    for (;;)
    {
+      target_us += (int64_t)GB_FRAME_US;
+
       /* Atualiza o joypad antes do frame */
-      gb_update_input(s_priv->gb);
+      uint16_t btn = gb_update_input(s_priv->gb);
 
       /* Roda um frame do emulador */
       gb_run_frame(s_priv->gb);
@@ -356,9 +373,9 @@ extern "C" void gb_main(void)
       /* Log a cada 300 frames (~5 s) */
       if (fps_f >= 300)
       {
-         int64_t now_us  = esp_timer_get_time();
-         double elapsed  = (double)(now_us - fps_t) / 1e6;
-         double fps      = (double)fps_f / elapsed;
+         int64_t now_us = esp_timer_get_time();
+         double elapsed = (double)(now_us - fps_t) / 1e6;
+         double fps     = (double)fps_f / elapsed;
 
          printf("[gb] frame=%u fps=%.1f heap=%u\n",
                 frame, fps,
@@ -369,20 +386,27 @@ extern "C" void gb_main(void)
       }
 
       /* Verifica combo de saida */
-      if (gb_check_exit())
+      if (gb_check_exit(btn))
       {
          printf("[gb] saindo por L1+R1+Tri\n");
          break;
       }
 
-      /* Pacing: calcula o tempo esperado a partir do inicio absoluto.
-      ** Isso evita deriva acumulada (frame drift) ao longo do tempo. */
-      int64_t now      = esp_timer_get_time();
-      int64_t expected = t_start + (int64_t)((double)frame * GB_FRAME_US);
-      int64_t delta    = expected - now;
+      /* Pacing suave sem efeito elastico:
+      ** Se estivermos no tempo, aguarda a diferenca.
+      ** Se atrasar mais de 2 frames (quedas bruscas de FPS), resincroniza target_us
+      ** para nao acelerar nem engasgar tentando pagar divida passada. */
+      int64_t now   = esp_timer_get_time();
+      int64_t delta = target_us - now;
 
       if (delta > 500)
-         delayMicroseconds((uint32_t)(delta < 50000 ? delta : 50000));
+      {
+         delayMicroseconds((uint32_t)delta);
+      }
+      else if (delta < -(int64_t)(GB_FRAME_US * 2))
+      {
+         target_us = now;
+      }
    }
 
    /* 8) Libera recursos */

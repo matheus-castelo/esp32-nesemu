@@ -722,6 +722,8 @@ void lcd_clear_gb_borders(void)
                 LCD_WIDTH - GB_FRAME_X - GB_FRAME_W, GB_FRAME_H,   LCD_COLOR_BLACK); /* dir    */
 }
 
+#define GB_CHUNK_ROWS 8
+
 void lcd_push_gb_frame(const uint8_t *pixels, int width, int height,
                        const uint16_t *palette)
 {
@@ -743,7 +745,7 @@ void lcd_push_gb_frame(const uint8_t *pixels, int width, int height,
 
       if (NULL == tmp)
          tmp = (uint16_t *)heap_caps_malloc(
-            (size_t)LCD_CHUNK_ROWS * GB_FRAME_W * sizeof(uint16_t),
+            (size_t)GB_CHUNK_ROWS * GB_FRAME_W * sizeof(uint16_t),
             MALLOC_CAP_8BIT);
 
       if (NULL == tmp)
@@ -754,8 +756,8 @@ void lcd_push_gb_frame(const uint8_t *pixels, int width, int height,
          int rows = height - y;
          int r, x;
 
-         if (rows > LCD_CHUNK_ROWS)
-            rows = LCD_CHUNK_ROWS;
+         if (rows > GB_CHUNK_ROWS)
+            rows = GB_CHUNK_ROWS;
 
          for (r = 0; r < rows; r++)
          {
@@ -763,7 +765,7 @@ void lcd_push_gb_frame(const uint8_t *pixels, int width, int height,
             uint16_t      *dst = tmp    + (size_t)r       * width;
 
             for (x = 0; x < width; x++)
-               dst[x] = palette[src[x]];
+               dst[x] = palette[src[x] & 0x03];
          }
 
          tft.pushImage(GB_FRAME_X, GB_FRAME_Y + y, width, rows, tmp);
@@ -772,15 +774,12 @@ void lcd_push_gb_frame(const uint8_t *pixels, int width, int height,
       return;
    }
 
-   /* Caminho paralelo: converte e enfileira (mesma logica que o NES). */
+   /* Caminho paralelo: converte e enfileira. */
    if (!s_slots_ready)
    {
-      /* Reutiliza a logica de alocacao do NES; os slots sao suficientemente
-      ** grandes para 160 px (1280 B) < 240 px (1920 B) por bloco. */
       size_t avail = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
       size_t caps  = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT | MALLOC_CAP_DMA;
-      /* Para GB usamos slots menores: LCD_CHUNK_ROWS x GB_FRAME_W x 2 bytes */
-      size_t gb_slot = (size_t)LCD_CHUNK_ROWS * GB_FRAME_W * sizeof(uint16_t);
+      size_t gb_slot = (size_t)GB_CHUNK_ROWS * GB_FRAME_W * sizeof(uint16_t);
       int n = (int)(avail / gb_slot);
       int i;
 
@@ -831,7 +830,7 @@ void lcd_push_gb_frame(const uint8_t *pixels, int width, int height,
       }
 
       printf("lcd: anel GB %d slot(s) x %d linhas (%u bytes), RAM livre %u\n",
-             n, LCD_CHUNK_ROWS, (unsigned)(n * gb_slot), (unsigned)avail);
+             n, GB_CHUNK_ROWS, (unsigned)(n * gb_slot), (unsigned)avail);
    }
 
    if (s_slots < 1)
@@ -847,8 +846,8 @@ void lcd_push_gb_frame(const uint8_t *pixels, int width, int height,
 
       if (timeout < 1) timeout = 1;
 
-      if (rows > LCD_CHUNK_ROWS)
-         rows = LCD_CHUNK_ROWS;
+      if (rows > GB_CHUNK_ROWS)
+         rows = GB_CHUNK_ROWS;
 
       if (pdTRUE != xQueueReceive(s_q_free, &slot, timeout))
       {
@@ -876,7 +875,7 @@ void lcd_push_gb_frame(const uint8_t *pixels, int width, int height,
          uint16_t      *dst = s_slot_buf[slot] + (size_t)r * width;
 
          for (x = 0; x < width; x++)
-            dst[x] = palette[src[x]];
+            dst[x] = palette[src[x] & 0x03];
       }
 
       chunk.slot = slot;
