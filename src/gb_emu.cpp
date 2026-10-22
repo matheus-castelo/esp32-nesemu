@@ -128,43 +128,44 @@ static inline uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b)
                      ((uint16_t)(b >> 3)));
 }
 
-/* Paleta estilo "Game Boy" verde classico */
+/* Paleta estilo Game Boy Pocket / Monocromático (nítido em tela IPS, sem tons avermelhados/amarelados) */
 static const uint16_t s_dmg_palette[4] = {
-   /* shade 0 (mais claro) -> shade 3 (mais escuro) */
-   /* verde claro */ rgb565(0xAB, 0xBE, 0x0C),
-   /* verde medio */ rgb565(0x8B, 0xAC, 0x0F),
-   /* verde escuro */ rgb565(0x30, 0x62, 0x30),
-   /* preto-verde */ rgb565(0x0F, 0x38, 0x0F),
+   /* shade 0 (mais claro - fundo branco) */ rgb565(0xF8, 0xF8, 0xF8),
+   /* shade 1 (cinza claro)               */ rgb565(0xAC, 0xAC, 0xAC),
+   /* shade 2 (cinza escuro)              */ rgb565(0x54, 0x54, 0x54),
+   /* shade 3 (preto - texto/linhas)      */ rgb565(0x00, 0x00, 0x00),
 };
 
 /* ------------------------------------------------------------------ */
 /* Input: DS4 -> JOYPAD do Game Boy                                    */
 /* ------------------------------------------------------------------ */
 
-/*
-** Mapeamento DS4 -> GB:
-**   X (Cross)   -> A
-**   Quadrado    -> B
-**   Options     -> Start
-**   Share       -> Select
-**   D-pad       -> D-pad
-*/
+#define GB_KEY_A       0x01
+#define GB_KEY_B       0x02
+#define GB_KEY_SELECT  0x04
+#define GB_KEY_START   0x08
+#define GB_KEY_RIGHT   0x10
+#define GB_KEY_LEFT    0x20
+#define GB_KEY_UP      0x40
+#define GB_KEY_DOWN    0x80
+
 static uint16_t gb_update_input(struct gb_s *gb)
 {
    uint16_t btn = nes_input_poll();
 
-   /* No Peanut-GB joypad_bits: 1 = solto, 0 = pressionado */
-   gb->direct.joypad = 0xFF;
+   /* 1 = solto, 0 = pressionado (padrão oficial Peanut-GB) */
+   uint8_t pad = 0xFF;
 
-   if (btn & INP_A)      gb->direct.joypad_bits.a      = 0;
-   if (btn & INP_B)      gb->direct.joypad_bits.b      = 0;
-   if (btn & INP_SELECT) gb->direct.joypad_bits.select = 0;
-   if (btn & INP_START)  gb->direct.joypad_bits.start  = 0;
-   if (btn & INP_RIGHT)  gb->direct.joypad_bits.right  = 0;
-   if (btn & INP_LEFT)   gb->direct.joypad_bits.left   = 0;
-   if (btn & INP_UP)     gb->direct.joypad_bits.up     = 0;
-   if (btn & INP_DOWN)   gb->direct.joypad_bits.down   = 0;
+   if (btn & INP_A)      pad &= ~GB_KEY_A;
+   if (btn & INP_B)      pad &= ~GB_KEY_B;
+   if (btn & INP_SELECT) pad &= ~GB_KEY_SELECT;
+   if (btn & INP_START)  pad &= ~GB_KEY_START;
+   if (btn & INP_RIGHT)  pad &= ~GB_KEY_RIGHT;
+   if (btn & INP_LEFT)   pad &= ~GB_KEY_LEFT;
+   if (btn & INP_UP)     pad &= ~GB_KEY_UP;
+   if (btn & INP_DOWN)   pad &= ~GB_KEY_DOWN;
 
+   gb->direct.joypad = pad;
    return btn;
 }
 
