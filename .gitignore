@@ -1,0 +1,9 @@
+build/
+.pio/
+sdkconfig.old
+*.nes
+roms/
+__pycache__/
+*.pyc
+pinagem.md
+

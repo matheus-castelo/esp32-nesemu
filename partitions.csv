@@ -1,0 +1,11 @@
+# ESP32-NESEMU — tabela de particoes (flash 4 MB)
+#
+# Name,     Type, SubType, Offset,   Size,     Flags
+#
+# app: 1.75 MB @ 0x10000 (Arduino+BT+nofrendo mede ~1.4 MB)
+# roms: 2.19 MB @ 0x1D0000 (container com varios .nes, mapeado via mmap)
+nvs,        data, nvs,     0x9000,   0x4000,
+otadata,    data, ota,     0xD000,   0x2000,
+phy_init,   data, phy,     0xF000,   0x1000,
+factory,    app,  factory, 0x10000,  0x1C0000,
+roms,       data, 0x40,    0x1D0000, 0x230000,
