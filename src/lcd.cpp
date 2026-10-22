@@ -100,6 +100,8 @@ typedef struct
    uint16_t y;       /* primeira linha no display */
    uint8_t  rows;    /* numero de linhas */
    uint8_t  last;    /* 1 = ultimo bloco do quadro */
+   uint16_t x;       /* coluna inicial no display (0 para NES, 40 para GB) */
+   uint16_t w;       /* largura da imagem (LCD_WIDTH para NES, 160 para GB) */
 } lcd_chunk_t;
 
 /* Buffers de staging (um por slot do anel) */
@@ -159,13 +161,13 @@ static void display_task(void *arg)
          /* pushImageDMA apenas enfileira a transferencia; dmaWait bloqueia a
          ** task (liberando a CPU) ate o DMA terminar. Assim a pilha Bluetooth
          ** continua rodando e o buffer pode ser reutilizado com seguranca. */
-         tft.pushImageDMA(0, chunk.y, LCD_WIDTH, chunk.rows,
+         tft.pushImageDMA(chunk.x, chunk.y, chunk.w, chunk.rows,
                           s_slot_buf[chunk.slot]);
          tft.dmaWait();
       }
       else
       {
-         tft.pushImage(0, chunk.y, LCD_WIDTH, chunk.rows, s_slot_buf[chunk.slot]);
+         tft.pushImage(chunk.x, chunk.y, chunk.w, chunk.rows, s_slot_buf[chunk.slot]);
       }
 
 #if LCD_SHOW_HUD
@@ -661,6 +663,8 @@ void lcd_push_nes_frame(const uint8_t *pixels, int width, int pitch, int height,
       chunk.y    = (uint16_t)y;
       chunk.rows = (uint8_t)rows;
       chunk.last = (uint8_t)((y + rows >= height) ? 1 : 0);
+      chunk.x    = 0;
+      chunk.w    = (uint16_t)dst_w;
 
       pending_add(1);
 
@@ -695,4 +699,202 @@ void lcd_benchmark(void)
    double mhz = (115200.0 * 8.0) / (ms * 1000.0);
 
    printf("lcd: %.2f ms/quadro -> %.1f MHz efetivos no SPI\n", ms, mhz);
+}
+
+/* ------------------------------------------------------------------ */
+/* Game Boy frame (160x144, centralizado em x=40, y=48)               */
+/* ------------------------------------------------------------------ */
+
+#define GB_FRAME_W   160
+#define GB_FRAME_H   144
+#define GB_FRAME_X   40    /* (240 - 160) / 2 */
+#define GB_FRAME_Y   48    /* (240 - 144) / 2 */
+
+void lcd_clear_gb_borders(void)
+{
+   /* Limpa as 4 bordas ao redor da area de 160x144 do GB.
+   ** Chamado uma vez ao iniciar o jogo para apagar o menu. */
+   tft.fillRect(0,            0,            LCD_WIDTH, GB_FRAME_Y,  LCD_COLOR_BLACK); /* cima   */
+   tft.fillRect(0,            GB_FRAME_Y + GB_FRAME_H,
+                LCD_WIDTH,    LCD_HEIGHT - GB_FRAME_Y - GB_FRAME_H, LCD_COLOR_BLACK); /* baixo  */
+   tft.fillRect(0,            GB_FRAME_Y, GB_FRAME_X, GB_FRAME_H,  LCD_COLOR_BLACK); /* esq    */
+   tft.fillRect(GB_FRAME_X + GB_FRAME_W, GB_FRAME_Y,
+                LCD_WIDTH - GB_FRAME_X - GB_FRAME_W, GB_FRAME_H,   LCD_COLOR_BLACK); /* dir    */
+}
+
+void lcd_push_gb_frame(const uint8_t *pixels, int width, int height,
+                       const uint16_t *palette)
+{
+   int y;
+
+   if (NULL == pixels || NULL == palette)
+      return;
+
+   if (width < 1 || height < 1)
+      return;
+
+   if (width  > GB_FRAME_W) width  = GB_FRAME_W;
+   if (height > GB_FRAME_H) height = GB_FRAME_H;
+
+   /* Sem task de display: envia direto. */
+   if (NULL == s_task || NULL == s_q_ready)
+   {
+      static uint16_t *tmp = NULL;
+
+      if (NULL == tmp)
+         tmp = (uint16_t *)heap_caps_malloc(
+            (size_t)LCD_CHUNK_ROWS * GB_FRAME_W * sizeof(uint16_t),
+            MALLOC_CAP_8BIT);
+
+      if (NULL == tmp)
+         return;
+
+      for (y = 0; y < height; )
+      {
+         int rows = height - y;
+         int r, x;
+
+         if (rows > LCD_CHUNK_ROWS)
+            rows = LCD_CHUNK_ROWS;
+
+         for (r = 0; r < rows; r++)
+         {
+            const uint8_t *src = pixels + (size_t)(y + r) * width;
+            uint16_t      *dst = tmp    + (size_t)r       * width;
+
+            for (x = 0; x < width; x++)
+               dst[x] = palette[src[x]];
+         }
+
+         tft.pushImage(GB_FRAME_X, GB_FRAME_Y + y, width, rows, tmp);
+         y += rows;
+      }
+      return;
+   }
+
+   /* Caminho paralelo: converte e enfileira (mesma logica que o NES). */
+   if (!s_slots_ready)
+   {
+      /* Reutiliza a logica de alocacao do NES; os slots sao suficientemente
+      ** grandes para 160 px (1280 B) < 240 px (1920 B) por bloco. */
+      size_t avail = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+      size_t caps  = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT | MALLOC_CAP_DMA;
+      /* Para GB usamos slots menores: LCD_CHUNK_ROWS x GB_FRAME_W x 2 bytes */
+      size_t gb_slot = (size_t)LCD_CHUNK_ROWS * GB_FRAME_W * sizeof(uint16_t);
+      int n = (int)(avail / gb_slot);
+      int i;
+
+      if (n > LCD_SLOTS)
+         n = LCD_SLOTS;
+
+      while (n > 0)
+      {
+         int ok = 1;
+
+         for (i = 0; i < n; i++)
+         {
+            s_slot_buf[i] = (uint16_t *)heap_caps_malloc(gb_slot, caps);
+            if (NULL == s_slot_buf[i])
+            {
+               ok = 0;
+               break;
+            }
+         }
+
+         if (ok) break;
+
+         for (i = 0; i < LCD_SLOTS; i++)
+         {
+            if (NULL != s_slot_buf[i])
+            {
+               free(s_slot_buf[i]);
+               s_slot_buf[i] = NULL;
+            }
+         }
+         n--;
+      }
+
+      s_slots = n;
+      s_slots_ready = 1;
+
+      if (n < 1)
+      {
+         printf("lcd: sem RAM para o anel de video GB (livre %u bytes)\n",
+                (unsigned)avail);
+         return;
+      }
+
+      for (i = 0; i < n; i++)
+      {
+         uint8_t slot = (uint8_t)i;
+         xQueueSend(s_q_free, &slot, 0);
+      }
+
+      printf("lcd: anel GB %d slot(s) x %d linhas (%u bytes), RAM livre %u\n",
+             n, LCD_CHUNK_ROWS, (unsigned)(n * gb_slot), (unsigned)avail);
+   }
+
+   if (s_slots < 1)
+      return;
+
+   for (y = 0; y < height; )
+   {
+      lcd_chunk_t chunk;
+      uint8_t slot;
+      TickType_t timeout = pdMS_TO_TICKS(LCD_QUEUE_TIMEOUT_MS);
+      int rows = height - y;
+      int r, x;
+
+      if (timeout < 1) timeout = 1;
+
+      if (rows > LCD_CHUNK_ROWS)
+         rows = LCD_CHUNK_ROWS;
+
+      if (pdTRUE != xQueueReceive(s_q_free, &slot, timeout))
+      {
+         static uint32_t last_warn = 0;
+         uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+
+         if (now - last_warn >= 5000)
+         {
+            last_warn = now;
+            printf("lcd: display GB nao devolveu slot em %d ms\n",
+                   LCD_QUEUE_TIMEOUT_MS);
+         }
+         return;
+      }
+
+      if (NULL == s_slot_buf[slot])
+      {
+         xQueueSend(s_q_free, &slot, 0);
+         return;
+      }
+
+      for (r = 0; r < rows; r++)
+      {
+         const uint8_t *src = pixels + (size_t)(y + r) * width;
+         uint16_t      *dst = s_slot_buf[slot] + (size_t)r * width;
+
+         for (x = 0; x < width; x++)
+            dst[x] = palette[src[x]];
+      }
+
+      chunk.slot = slot;
+      chunk.y    = (uint16_t)(GB_FRAME_Y + y);
+      chunk.rows = (uint8_t)rows;
+      chunk.last = (uint8_t)((y + rows >= height) ? 1 : 0);
+      chunk.x    = GB_FRAME_X;
+      chunk.w    = (uint16_t)width;
+
+      pending_add(1);
+
+      if (pdTRUE != xQueueSend(s_q_ready, &chunk, timeout))
+      {
+         pending_add(-1);
+         xQueueSend(s_q_free, &slot, 0);
+         return;
+      }
+
+      y += rows;
+   }
 }

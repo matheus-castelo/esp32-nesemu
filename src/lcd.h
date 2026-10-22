@@ -84,6 +84,31 @@ uint16_t lcd_rgb565(uint8_t r, uint8_t g, uint8_t b);
 void lcd_push_nes_frame(const uint8_t *pixels, int width, int pitch, int height,
                         const uint16_t *palette);
 
+/*
+** Envia um frame do Game Boy para o display.
+**
+**   pixels  : buffer indexado (1 byte por pixel) do Peanut-GB
+**              cada byte = (paleta << 4) | shade (bits 4-5 e 0-1)
+**   width   : largura visivel (160 para GB/GBC)
+**   height  : numero de linhas (144 para GB/GBC)
+**   palette : ate 64 entradas RGB565 (shade/paleta -> cor)
+**
+** A imagem GB e' 160x144 e o painel e' 240x240: centralizamos em
+** x=40, y=48 (borda de 40px nos lados, 48px em cima/baixo).
+** As bordas sao limpas (preto) uma vez por sessao de jogo.
+**
+** A conversao RGB565 e' feita no core do emulador (core 1) e o envio
+** SPI na task de display (core 0) -- mesmo mecanismo do NES.
+*/
+void lcd_push_gb_frame(const uint8_t *pixels, int width, int height,
+                       const uint16_t *palette);
+
+/*
+** Limpa as bordas ao redor da imagem 160x144 do GB (chamado uma vez ao
+** iniciar o jogo GB para apagar os artefatos do menu).
+*/
+void lcd_clear_gb_borders(void);
+
 /* ------------------------------------------------------------------ */
 /* Paralelismo de video                                                */
 /* ------------------------------------------------------------------ */

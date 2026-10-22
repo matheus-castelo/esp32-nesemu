@@ -127,8 +127,17 @@ static void menu_draw(int sel)
       if (NULL == e)
          continue;
 
-      snprintf(line, sizeof(line), "%c %-22s m%03u", (idx == sel) ? '>' : ' ',
-               e->name, (unsigned)e->mapper);
+      /* Sufixo: mXXX para NES, [GB] ou [GBC] para Game Boy */
+      char suffix[8];
+      if (e->system == ROMS_SYSTEM_GB)
+         snprintf(suffix, sizeof(suffix), "[GB]");
+      else if (e->system == ROMS_SYSTEM_GBC)
+         snprintf(suffix, sizeof(suffix), "[GBC]");
+      else
+         snprintf(suffix, sizeof(suffix), "m%03u", (unsigned)e->mapper);
+
+      snprintf(line, sizeof(line), "%c %-22s %s", (idx == sel) ? '>' : ' ',
+               e->name, suffix);
 
       if (idx == sel)
          lcd_fill_rect(4, MENU_LIST_Y + i * MENU_LINE_H - 2, LCD_WIDTH - 8, MENU_LINE_H,

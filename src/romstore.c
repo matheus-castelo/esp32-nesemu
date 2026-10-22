@@ -41,6 +41,7 @@ static const uint8_t    *s_rom = NULL;      /* ROM selecionado */
 static uint8_t          *s_rom_ram = NULL;  /* copia na RAM (se houver espaco) */
 static char               s_name[ROMS_NAME_MAX + 1] = "";
 static int                s_mapper = -1;
+static int                s_system = ROMS_SYSTEM_NES;
 
 static void log_msg(const char *fmt, ...)
 {
@@ -162,6 +163,7 @@ void romstore_free(void)
    }
    s_rom = NULL;
    s_mapper = -1;
+   s_system = ROMS_SYSTEM_NES;
    s_name[0] = '\0';
 
    if (NULL != s_map)
@@ -253,6 +255,7 @@ int romstore_select(int index)
    strncpy(s_name, e->name, ROMS_NAME_MAX);
    s_name[ROMS_NAME_MAX] = '\0';
    s_mapper = e->mapper;
+   s_system = (int)e->system;   /* 0=NES, 1=GB, 2=GBC */
 
    return 0;
 }
@@ -270,4 +273,10 @@ const char *romstore_current_name(void)
 int romstore_current_mapper(void)
 {
    return s_mapper;
+}
+
+
+int romstore_current_system(void)
+{
+   return s_system;
 }

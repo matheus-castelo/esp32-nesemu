@@ -1,5 +1,5 @@
 /*
-** romstore.h -- armazenamento dos ROMs .nes na flash (particao "roms")
+** romstore.h -- armazenamento dos ROMs na flash (particao "roms")
 **
 ** Os ROMs ficam num container binario dentro de uma particao da flash e sao
 ** acessados por mmap (endereco virtual fixo). Nenhum byte de ROM e copiado
@@ -12,18 +12,21 @@
 **       uint16_t version;   // 1
 **       uint16_t count;     // numero de ROMs
 **       uint32_t index_off; // offset da tabela de indices
-**       uint32_t data_off;  // offset do primeiro .nes
+**       uint32_t data_off;  // offset do primeiro ROM
 **       uint32_t total;     // tamanho total do container
 **   };
 **
 **   struct roms_entry {
 **       char     name[32];   // nome para o menu (preenchido com zeros)
-**       uint32_t offset;    // offset absoluto do .nes no container
-**       uint32_t size;      // tamanho do .nes em bytes
-**       uint16_t mapper;    // mapper do iNES
-**       uint8_t  flags;     // bit0 = bateria, bit1 = trainer
-**       uint8_t  pad;
+**       uint32_t offset;    // offset absoluto do ROM no container
+**       uint32_t size;      // tamanho do ROM em bytes
+**       uint16_t mapper;    // mapper iNES (NES) ou tipo MBC (GB/GBC)
+**       uint8_t  flags;     // bit0 = bateria, bit1 = trainer (NES)
+**       uint8_t  system;    // 0=NES, 1=GB, 2=GBC  (era "pad", compat. v1)
 **   };
+**
+** Containers criados com a versao anterior do pack_roms.py tinham pad=0,
+** que e' identico a system=NES -- retro-compativel sem alterar ROMS_VERSION.
 */
 
 #ifndef ESP32_NESEMU_ROMSTORE_H
@@ -43,6 +46,11 @@ extern "C" {
 #define ROMS_FLAG_BATTERY  0x01
 #define ROMS_FLAG_TRAINER  0x02
 
+/* Sistemas suportados (campo system de roms_entry_t) */
+#define ROMS_SYSTEM_NES  0
+#define ROMS_SYSTEM_GB   1
+#define ROMS_SYSTEM_GBC  2
+
 typedef struct
 {
    char     name[ROMS_NAME_MAX];
@@ -50,7 +58,7 @@ typedef struct
    uint32_t size;
    uint16_t mapper;
    uint8_t  flags;
-   uint8_t  pad;
+   uint8_t  system;   /* 0=NES, 1=GB, 2=GBC  (era "pad", compat. v1) */
 } __attribute__((packed)) roms_entry_t;
 
 typedef struct
@@ -91,6 +99,9 @@ const char *romstore_current_name(void);
 
 /* Mapper do ROM selecionado (-1 se nenhum). */
 int romstore_current_mapper(void);
+
+/* Sistema do ROM selecionado: ROMS_SYSTEM_NES, _GB ou _GBC. */
+int romstore_current_system(void);
 
 #ifdef __cplusplus
 }

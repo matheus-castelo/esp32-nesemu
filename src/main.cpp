@@ -3,7 +3,7 @@
 **
 ** Fluxo:
 **   display -> store de ROMs (mmap da flash) -> Bluetooth (DS4) -> menu
-**   menu -> escolher ROM -> nofrendo_main() -> (L1+R1+Tri) -> menu
+**   menu -> escolher ROM -> nofrendo_main() ou gb_main() -> volta ao menu
 */
 
 #include <Arduino.h>
@@ -17,6 +17,8 @@ extern "C" {
 
 int nofrendo_main(int argc, char *argv[]);
 }
+
+#include "gb_emu.h"
 
 extern "C" int nesemu_serial_poll(void)
 {
@@ -90,9 +92,19 @@ void loop()
    ** menu; recria antes de emular. */
    lcd_display_start();
 
-   /* O nofrendo roda o jogo aqui e devolve quando o jogador pede para sair
-   ** (L1 + R1 + Triangulo) ou quando o ROM falha ao carregar. */
-   nofrendo_main(0, NULL);
+   /* Despacha pelo sistema do ROM selecionado */
+   int sys = romstore_current_system();
+
+   if (sys == ROMS_SYSTEM_GB || sys == ROMS_SYSTEM_GBC)
+   {
+      gb_main();
+   }
+   else
+   {
+      /* O nofrendo roda o jogo aqui e devolve quando o jogador pede para sair
+      ** (L1 + R1 + Triangulo) ou quando o ROM falha ao carregar. */
+      nofrendo_main(0, NULL);
+   }
 
    printf("menu: voltando ao menu (pend=%d slots=%d dma=%d stack=%u)\n",
           lcd_display_pending(), lcd_display_slots(), lcd_display_dma(),
