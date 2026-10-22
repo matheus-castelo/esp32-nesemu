@@ -26,10 +26,13 @@ PACK = PROJECT_DIR / "tools" / "pack_roms.py"
 FLASH = PROJECT_DIR / "tools" / "flash_roms.py"
 
 
+VALID_EXTS = {".nes", ".gb", ".gbc"}
+
+
 def _rom_files():
     if not ROMS_DIR.is_dir():
         return []
-    return sorted(p for p in ROMS_DIR.iterdir() if p.suffix.lower() == ".nes")
+    return sorted(p for p in ROMS_DIR.iterdir() if p.suffix.lower() in VALID_EXTS)
 
 
 def pack(source, target, env):
