@@ -265,10 +265,9 @@ extern "C" void gb_main(void)
    int sys = romstore_current_system();
    bool is_gbc = (sys == ROMS_SYSTEM_GBC);
 
-   printf("[gb] iniciando %s: '%s' (%u bytes)\n",
+   printf("[gb] iniciando %s: '%s'\n",
           is_gbc ? "GBC" : "GB",
-          romstore_current_name(),
-          (unsigned)(romstore_data() ? 0 : 0));
+          romstore_current_name());
 
    printf("[gb] heap livre antes: %u bytes\n",
           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
@@ -337,7 +336,9 @@ extern "C" void gb_main(void)
 
    /* 7) Loop principal */
    uint32_t frame = 0;
-   int64_t  last_us = esp_timer_get_time();
+   int64_t  t_start = esp_timer_get_time();  /* tempo de inicio do jogo */
+   int64_t  fps_t   = t_start;               /* tempo de referencia do fps log */
+   uint32_t fps_f   = 0;                     /* frames desde ultimo log */
 
    for (;;)
    {
@@ -347,21 +348,24 @@ extern "C" void gb_main(void)
       /* Roda um frame do emulador */
       gb_run_frame(s_priv->gb);
       frame++;
+      fps_f++;
 
       /* Envia o frame para o display */
       lcd_push_gb_frame(s_priv->fb, GB_LCD_W, GB_LCD_H, s_priv->palette);
 
       /* Log a cada 300 frames (~5 s) */
-      if (frame % 300 == 0)
+      if (fps_f >= 300)
       {
-         int64_t now_us = esp_timer_get_time();
-         double elapsed  = (double)(now_us - last_us) / 1e6;
-         double fps = 300.0 / elapsed;
+         int64_t now_us  = esp_timer_get_time();
+         double elapsed  = (double)(now_us - fps_t) / 1e6;
+         double fps      = (double)fps_f / elapsed;
 
          printf("[gb] frame=%u fps=%.1f heap=%u\n",
                 frame, fps,
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-         last_us = now_us;
+
+         fps_t = now_us;
+         fps_f = 0;
       }
 
       /* Verifica combo de saida */
@@ -371,13 +375,14 @@ extern "C" void gb_main(void)
          break;
       }
 
-      /* Pacing: espera o tempo certo para manter ~59.73 Hz */
-      int64_t now = esp_timer_get_time();
-      int64_t expected = last_us + (int64_t)(frame * GB_FRAME_US);
-      int64_t delta = expected - now;
+      /* Pacing: calcula o tempo esperado a partir do inicio absoluto.
+      ** Isso evita deriva acumulada (frame drift) ao longo do tempo. */
+      int64_t now      = esp_timer_get_time();
+      int64_t expected = t_start + (int64_t)((double)frame * GB_FRAME_US);
+      int64_t delta    = expected - now;
 
       if (delta > 500)
-         delayMicroseconds((uint32_t)delta);
+         delayMicroseconds((uint32_t)(delta < 50000 ? delta : 50000));
    }
 
    /* 8) Libera recursos */
