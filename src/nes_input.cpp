@@ -94,15 +94,22 @@ uint16_t nes_input_poll(void)
       return 0;
    }
 
+   /* D-pad */
    if (PS4.Up())       mask |= INP_UP;
    if (PS4.Down())     mask |= INP_DOWN;
    if (PS4.Left())     mask |= INP_LEFT;
    if (PS4.Right())    mask |= INP_RIGHT;
 
+   /* A (Confirmar / Interagir / Pular): Cross (X) */
    if (PS4.Cross())    mask |= INP_A;
-   if (PS4.Circle())   mask |= INP_B;
 
-   if (PS4.Options())  mask |= INP_START;
+   /* B (Cancelar / Correr / Voltar): Square ([]) ou Circle (O) */
+   if (PS4.Square() || PS4.Circle()) mask |= INP_B;
+
+   /* Start (Menu / Pausa): Options ou clique no Touchpad */
+   if (PS4.Options() || PS4.Touchpad()) mask |= INP_START;
+
+   /* Select (Organizar / Selecionar): Share */
    if (PS4.Share())    mask |= INP_SELECT;
 
    /* botoes extras (usados pela aplicacao) */

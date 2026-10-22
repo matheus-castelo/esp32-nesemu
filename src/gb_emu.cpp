@@ -153,17 +153,17 @@ static uint16_t gb_update_input(struct gb_s *gb)
 {
    uint16_t btn = nes_input_poll();
 
-   /* O campo joypad e' invertido: 0 = pressionado, 1 = solto */
+   /* No Peanut-GB joypad_bits: 1 = solto, 0 = pressionado */
    gb->direct.joypad = 0xFF;
 
-   if (btn & INP_RIGHT)   gb->direct.joypad &= ~0x01;
-   if (btn & INP_LEFT)    gb->direct.joypad &= ~0x02;
-   if (btn & INP_UP)      gb->direct.joypad &= ~0x04;
-   if (btn & INP_DOWN)    gb->direct.joypad &= ~0x08;
-   if (btn & INP_A)       gb->direct.joypad &= ~0x10;  /* A */
-   if (btn & INP_B)       gb->direct.joypad &= ~0x20;  /* B */
-   if (btn & INP_SELECT)  gb->direct.joypad &= ~0x40;  /* Select */
-   if (btn & INP_START)   gb->direct.joypad &= ~0x80;  /* Start */
+   if (btn & INP_A)      gb->direct.joypad_bits.a      = 0;
+   if (btn & INP_B)      gb->direct.joypad_bits.b      = 0;
+   if (btn & INP_SELECT) gb->direct.joypad_bits.select = 0;
+   if (btn & INP_START)  gb->direct.joypad_bits.start  = 0;
+   if (btn & INP_RIGHT)  gb->direct.joypad_bits.right  = 0;
+   if (btn & INP_LEFT)   gb->direct.joypad_bits.left   = 0;
+   if (btn & INP_UP)     gb->direct.joypad_bits.up     = 0;
+   if (btn & INP_DOWN)   gb->direct.joypad_bits.down   = 0;
 
    return btn;
 }
