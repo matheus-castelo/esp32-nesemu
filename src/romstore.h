@@ -103,6 +103,8 @@ int romstore_current_mapper(void);
 /* Sistema do ROM selecionado: ROMS_SYSTEM_NES, _GB ou _GBC. */
 int romstore_current_system(void);
 
+uint32_t romstore_current_size(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -95,6 +95,9 @@ extern void osd_getmouse(int *x, int *y, int *button);
 /* build a filename for a snapshot, return -ve for error */
 extern int osd_makesnapname(char *filename, int len);
 
+extern int osd_savesram(const void *data, size_t len);
+extern int osd_loadsram(void *data, size_t max_len, size_t *out_len);
+
 /* ESP32: imprime o uso de RAM (diagnostico de heap) */
 extern void osd_memtrace(const char *tag);
 

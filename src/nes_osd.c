@@ -39,6 +39,7 @@
 #include "lcd.h"
 #include "nes_input.h"
 #include "romstore.h"
+#include "save_store.h"
 
 #define DEFAULT_WIDTH   256
 #define DEFAULT_HEIGHT  240
@@ -335,6 +336,28 @@ void osd_getinput(void)
       chg >>= 1;
       b >>= 1;
    }
+
+   {
+      static int64_t s_last_nes_save_us = 0;
+      int64_t now_us = esp_timer_get_time();
+
+      if (0 == s_last_nes_save_us)
+      {
+         s_last_nes_save_us = now_us;
+      }
+      else if (now_us - s_last_nes_save_us >= (120LL * 1000000LL))
+      {
+         nes_t *machine = nes_getcontextptr();
+         if (machine && machine->rominfo &&
+             (machine->rominfo->flags & ROM_FLAG_BATTERY) &&
+             machine->rominfo->sram)
+         {
+            size_t len = (size_t)0x0400 * machine->rominfo->sram_banks;
+            osd_savesram(machine->rominfo->sram, len);
+         }
+         s_last_nes_save_us = now_us;
+      }
+   }
 }
 
 void osd_getmouse(int *x, int *y, int *button)
@@ -372,6 +395,61 @@ int osd_makesnapname(char *filename, int len)
 char *osd_getromdata(void)
 {
    return (char *)romstore_data();
+}
+
+int osd_savesram(const void *data, size_t len)
+{
+   char key[SAVE_STORE_KEY_MAX];
+
+   if (NULL == data || 0 == len)
+      return SAVE_STORE_ERR;
+
+   if (0 != save_store_make_key(romstore_current_name(),
+                                romstore_current_size(),
+                                (uint8_t)romstore_current_system(),
+                                key, sizeof(key)))
+   {
+      printf("[save] nes: falha ao gerar chave para '%s'\n", romstore_current_name());
+      return SAVE_STORE_ERR;
+   }
+
+   int r = save_store_write(key, (uint8_t)romstore_current_system(),
+                            romstore_current_size(), data, len);
+   if (r == SAVE_STORE_OK)
+      printf("[save] nes: SRAM gravada (%u bytes, %s)\n", (unsigned)len, key);
+   else
+      printf("[save] nes: erro ao gravar SRAM (%d)\n", r);
+
+   return r;
+}
+
+int osd_loadsram(void *data, size_t max_len, size_t *out_len)
+{
+   char key[SAVE_STORE_KEY_MAX];
+
+   if (NULL == data || 0 == max_len)
+      return SAVE_STORE_ERR;
+
+   if (0 != save_store_make_key(romstore_current_name(),
+                                romstore_current_size(),
+                                (uint8_t)romstore_current_system(),
+                                key, sizeof(key)))
+   {
+      printf("[save] nes: falha ao gerar chave para '%s'\n", romstore_current_name());
+      return SAVE_STORE_ERR;
+   }
+
+   int r = save_store_read(key, (uint8_t)romstore_current_system(),
+                           romstore_current_size(), data, max_len, out_len);
+   if (r == SAVE_STORE_OK)
+      printf("[save] nes: SRAM carregada (%u bytes, %s)\n",
+             (unsigned)(out_len ? *out_len : max_len), key);
+   else if (r == SAVE_STORE_NOT_FOUND)
+      printf("[save] nes: sem save anterior para %s\n", key);
+   else
+      printf("[save] nes: erro ao carregar SRAM (%d)\n", r);
+
+   return r;
 }
 
 /* ------------------------------------------------------------------ */

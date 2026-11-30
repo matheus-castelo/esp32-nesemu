@@ -85,46 +85,25 @@ typedef struct inesheader_s
 /* Save battery-backed RAM */
 static void rom_savesram(rominfo_t *rominfo)
 {
-   FILE *fp;
-   char fn[PATH_MAX + 1];
-
    ASSERT(rominfo);
 
-   if (rominfo->flags & ROM_FLAG_BATTERY)
+   if ((rominfo->flags & ROM_FLAG_BATTERY) && rominfo->sram)
    {
-      strncpy(fn, rominfo->filename, PATH_MAX);
-      osd_newextension(fn, ".sav");
-
-      fp = fopen(fn, "wb");
-      if (NULL != fp)
-      {
-         fwrite(rominfo->sram, SRAM_BANK_LENGTH, rominfo->sram_banks, fp);
-         fclose(fp);
-         nes_log_printf("Wrote battery RAM to %s.\n", fn);
-      }
+      size_t len = (size_t)SRAM_BANK_LENGTH * rominfo->sram_banks;
+      osd_savesram(rominfo->sram, len);
    }
 }
 
 /* Load battery-backed RAM from disk */
 static void rom_loadsram(rominfo_t *rominfo)
 {
-   FILE *fp;
-   char fn[PATH_MAX + 1];
-
    ASSERT(rominfo);
 
-   if (rominfo->flags & ROM_FLAG_BATTERY)
+   if ((rominfo->flags & ROM_FLAG_BATTERY) && rominfo->sram)
    {
-      strncpy(fn, rominfo->filename, PATH_MAX);
-      osd_newextension(fn, ".sav");
-
-      fp = fopen(fn, "rb");
-      if (NULL != fp)
-      {
-         fread(rominfo->sram, SRAM_BANK_LENGTH, rominfo->sram_banks, fp);
-         fclose(fp);
-         nes_log_printf("Read battery RAM from %s.\n", fn);
-      }
+      size_t max_len = (size_t)SRAM_BANK_LENGTH * rominfo->sram_banks;
+      size_t got = 0;
+      osd_loadsram(rominfo->sram, max_len, &got);
    }
 }
 

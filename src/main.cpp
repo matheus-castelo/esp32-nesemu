@@ -14,6 +14,7 @@ extern "C" {
 #include "menu.h"
 #include "nes_input.h"
 #include "romstore.h"
+#include "save_store.h"
 
 int nofrendo_main(int argc, char *argv[]);
 }
@@ -59,6 +60,10 @@ void setup()
       printf("%d ROM(s) disponivel(is)\n", romstore_count());
 
    memtrace("apos o store de ROMs");
+
+   save_store_init();
+
+   memtrace("apos o save store");
 
    /* 3) controle PS4 via Bluetooth */
    nes_input_init();
