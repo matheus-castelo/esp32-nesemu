@@ -88,10 +88,11 @@ void lcd_push_nes_frame(const uint8_t *pixels, int width, int pitch, int height,
 ** Envia um frame do Game Boy para o display.
 **
 **   pixels  : buffer indexado (1 byte por pixel) do Peanut-GB
-**              cada byte = (paleta << 4) | shade (bits 4-5 e 0-1)
+**              DMG: shade (bits 0-1) + camada (bits 4-5)
+**              GBC: indice de paleta 0-63 (BG 0-31, OBJ 32-63)
 **   width   : largura visivel (160 para GB/GBC)
 **   height  : numero de linhas (144 para GB/GBC)
-**   palette : ate 64 entradas RGB565 (shade/paleta -> cor)
+**   palette : 64 entradas RGB565 (indice -> cor)
 **
 ** A imagem GB e' 160x144 e o painel e' 240x240: centralizamos em
 ** x=40, y=48 (borda de 40px nos lados, 48px em cima/baixo).
