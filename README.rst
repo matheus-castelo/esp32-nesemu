@@ -21,6 +21,18 @@ Estado atual
 * MicroSD e áudio I2S ficam para uma fase posterior; o hardware atual não
   tem esses módulos.
 
+Desempenho medido
+-----------------
+
+Com SPI a 40 MHz e vídeo 160x144 nativo:
+
+* GBC ``cgb-acid2``: **55,7 FPS**, heap em jogo de 23.668 B.
+* GB ``Pokémon Red``: **55,8 FPS**, heap em jogo de 23.684 B.
+* NES ``Megaman III``: **25 FPS**, heap de 14.548 B após ``vid_setmode``.
+
+O NES mantém o comportamento anterior; no GB/GBC o limite agora é o núcleo de
+emulação, não a transferência SPI.
+
 Hardware
 --------
 
@@ -98,6 +110,9 @@ Saves
   ao sair.
 * GB/GBC: cart RAM é carregada ao abrir, salva a cada 2 minutos se o jogo
   escreveu nela e ao sair com L1 + R1 + Triângulo.
+* Teste em hardware: SRAM NES de 8 KB gravada ao sair, recuperada após reset
+  e regravada. O teste revelou que o LittleFS exige caminho absoluto; a chave
+  passou a ser ``/s<hash>.sav``.
 * Limite conhecido: cart RAM de 32 KB não é alocada sem PSRAM; o jogo roda
   sem persistência.
 
