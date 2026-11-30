@@ -257,7 +257,7 @@ int save_store_make_key(const char *rom_name, uint32_t rom_size,
       rom_name = "";
 
    h = hash_key(rom_name, rom_size, system);
-   snprintf(out, out_size, "s%08x.sav", (unsigned)h);
+   snprintf(out, out_size, "/s%08x.sav", (unsigned)h);
    return SAVE_STORE_OK;
 }
 
