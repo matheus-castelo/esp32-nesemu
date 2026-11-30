@@ -1,68 +1,129 @@
-ESP32-NESEMU, a Nintendo Entertainment System emulator for the ESP32
-====================================================================
+ESP32-NESEMU
+============
 
-This is a quick and dirty port of Nofrendo, a Nintendo Entertainment System emulator. It lacks sound, but can emulate a NES at close
-to full speed, albeit with some framedrop due to the way the display is driven.
+Emulador de NES, Game Boy (DMG) e Game Boy Color (GBC) para ESP32-D0WD sem
+PSRAM. O vídeo usa um ST7789 240x240 por SPI e o controle é um DualShock 4
+via Bluetooth.
 
-Warning
--------
+Estado atual
+------------
 
-This is a proof-of-concept and not an official application note. As such, this code is entirely unsupported by Espressif.
+* NES via Nofrendo, com ROMs mapeadas por ``mmap`` na partição ``roms``.
+* Game Boy e Game Boy Color via Peanut-GB, no mesmo firmware.
+* Game Boy/GBC em 160x144 nativo (1:1), centralizado no painel 240x240.
+  As bordas ficam pretas; isso reduz a banda SPI de ~23 ms para ~9 ms por
+  quadro a 40 MHz.
+* Sem áudio nesta versão (``ENABLE_SOUND=0``).
+* Saves em LittleFS na partição ``saves`` (128 KB) para NES e para cart RAM
+  de GB/GBC de até 8 KB. Jogos com cart RAM de 32 KB rodam, mas não salvam,
+  porque a RAM interna não comporta o núcleo CGB + framebuffer + 32 KB com
+  Bluetooth ativo.
+* MicroSD e áudio I2S ficam para uma fase posterior; o hardware atual não
+  tem esses módulos.
 
+Hardware
+--------
 
-Compiling
----------
+Display ST7789 240x240 (SPI):
 
-This code is an esp-idf project. You will need esp-idf to compile it. Newer versions of esp-idf may introduce incompatibilities with this code;
-for your reference, the code was tested against commit 12caaed28063e32d8b1fb13e13548b6fa52f87b3 of esp-idf.
-
-
-Display
--------
-
-To display the NES output, please connect a 320x240 ili9341-based SPI display to the ESP32 in this way:
-
-    =====  =======================
-    Pin    GPIO
-    =====  =======================
-    MISO   25
+    =====  =====
+    Sinal  GPIO
+    =====  =====
     MOSI   23
-    CLK    19
-    CS     22
-    DC     21
-    RST    18
-    BCKL   5
-    =====  =======================
-
-(BCKL = backlight enable)
-
-Also connect the power supply and ground. For now, the LCD is controlled using a SPI peripheral, fed using the 2nd CPU. This is less than ideal; feeding
-the SPI controller using DMA is better, but was left out due to this being a proof of concept.
-
-
-Controller
-----------
-
-To control the NES, connect a Playstation 1 or 2 controller as such:
-
-    =====  =====
-    Pin    GPIO
-    =====  =====
-    CLK    14
-    DAT    27
-    ATT    16
-    CMD    2
+    SCLK   18
+    CS     GND (usa-se ``TFT_CS=-1``)
+    DC     2
+    RST    4
+    BL     5
     =====  =====
 
-Also connect the power and ground lines. Most PS1/PS2 controllers work fine from a 3.3V power supply, if a 5V one is unavailable.
+O pino CS do display não é controlado por GPIO. Por isso, um cartão SD
+futuro deve usar um barramento HSPI separado, com pinos livres (por exemplo,
+SCLK 27, MOSI 13, MISO 14 e CS 21), nunca 23/18/2/4/5.
 
-ROM
----
-This NES emulator does not come with a ROM. Please supply your own and flash to address 0x00100000. You can use the flashrom.sh script as a template for doing so.
+Controle DualShock 4 (Bluetooth):
 
-Copyright
----------
+* D-pad: direcional.
+* Cross: A; Circle/Quadrado: B.
+* Options: Start; Share: Select.
+* L1 + R1 + Triângulo (mantidos por 30 frames): volta ao menu.
 
-Code in this repository is Copyright (C) 2016 Espressif Systems, licensed under the Apache License 2.0 as described in the file LICENSE. Code in the
-components/nofrendo is Copyright (c) 1998-2000 Matthew Conte (matt@conte.com) and licensed under the GPLv2.
+ROMs e partições
+----------------
 
+A tabela ``partitions.csv`` reserva:
+
+    ==========  ==========  ===============================================
+    Partição    Tamanho     Uso
+    ==========  ==========  ===============================================
+    factory     1,625 MB    firmware
+    saves       128 KB      LittleFS (saves de NES/GB/GBC)
+    roms        2,19 MB     container de ROMs via ``mmap``
+    ==========  ==========  ===============================================
+
+O container aceita ``.nes``, ``.gb`` e ``.gbc``. O menu mostra ``[GB]`` e
+``[GBC]`` para diferenciar os sistemas.
+
+Compilação e gravação
+---------------------
+
+Requisitos: PlatformIO com o framework Arduino-ESP32 2.0.x.
+
+.. code-block:: sh
+
+   pio run
+   python3 tools/pack_roms.py roms/ -o build/roms.bin
+   pio run -t upload
+
+O upload grava o firmware, a tabela de partições e, pelo hook
+``tools/upload_roms.py``, o container ``build/roms.bin`` na partição
+``roms``. Para pular a gravação das ROMs:
+
+.. code-block:: sh
+
+   NESEMU_SKIP_ROM_FLASH=1 pio run -t upload
+
+A porta serial padrão é ``/dev/ttyUSB0`` (ajuste ``upload_port`` no
+``platformio.ini`` se necessário).
+
+Saves
+-----
+
+* Backend atual: LittleFS na partição ``saves``.
+* Formato: cabeçalho ``NSAV`` com versão, sistema, tamanho da ROM, tamanho do
+  payload, CRC32 e campo RTC reservado.
+* A gravação é feita em arquivo temporário seguida de ``rename`` para reduzir
+  o risco de corrupção.
+* NES: SRAM de bateria é carregada ao abrir o jogo, salva a cada 2 minutos e
+  ao sair.
+* GB/GBC: cart RAM é carregada ao abrir, salva a cada 2 minutos se o jogo
+  escreveu nela e ao sair com L1 + R1 + Triângulo.
+* Limite conhecido: cart RAM de 32 KB não é alocada sem PSRAM; o jogo roda
+  sem persistência.
+
+Estrutura do repositório
+------------------------
+
+* ``src/main.cpp``: inicialização, menu e despacho NES/GB/GBC.
+* ``src/menu.cpp``: lista de ROMs e navegação.
+* ``src/romstore.c``: container e ``mmap`` da flash.
+* ``src/gb_emu.cpp``: frontend Peanut-GB, paletas, input e saves.
+* ``src/lcd.cpp`` / ``src/lcd.h``: display, DMA e envio dos quadros.
+* ``src/save_store.cpp`` / ``.h``: backend de saves.
+* ``lib/nofrendo``: núcleo NES.
+* ``lib/peanut-gb``: núcleo Game Boy/GBC.
+
+Branches
+--------
+
+* ``main`` / ``nes-baseline``: baseline estável apenas com NES.
+* ``feature/peanut-gb-gbc``: versão com NES + Game Boy + Game Boy Color,
+  saves e display GB nativo.
+
+Licença
+-------
+
+O código original deste repositório é Copyright (C) 2016 Espressif Systems,
+licenciado sob Apache License 2.0 (veja ``LICENSE``). O Nofrendo é
+Copyright (c) 1998-2000 Matthew Conte e é distribuído sob GPLv2. O
+Peanut-GB é distribuído sob licença MIT.
