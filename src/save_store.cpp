@@ -30,6 +30,7 @@ typedef struct __attribute__((packed))
 } save_header_t;
 
 static const save_backend_t *s_backend = NULL;
+static bool s_backend_explicit = false;
 static bool s_flash_ready = false;
 
 
@@ -215,13 +216,37 @@ static const save_backend_t s_flash_backend =
 
 int save_store_init(void)
 {
-   if (NULL == s_backend)
-      s_backend = &s_flash_backend;
+   int r;
+
+   /* Sem backend escolhido explicitamente: prefere o cartao SD e cai para o
+   ** LittleFS da flash quando ele nao esta' presente. */
+   if (!s_backend_explicit)
+   {
+      const save_backend_t *sd = save_store_sd_backend();
+
+      if (NULL != sd && SAVE_STORE_OK == sd->init())
+         s_backend = sd;
+      else
+         s_backend = &s_flash_backend;
+   }
 
    if (NULL == s_backend)
       return SAVE_STORE_NO_BACKEND;
 
-   return s_backend->init();
+   r = s_backend->init();
+   if (SAVE_STORE_OK == r)
+      log_msg("backend ativo: %s", s_backend->name);
+   else
+      log_msg("backend '%s' indisponivel (%d)", s_backend->name, r);
+
+   return r;
+}
+
+int save_store_rescan(void)
+{
+   s_backend_explicit = false;
+   s_backend = NULL;
+   return save_store_init();
 }
 
 int save_store_set_backend(const save_backend_t *backend)
@@ -231,6 +256,7 @@ int save_store_set_backend(const save_backend_t *backend)
        NULL == backend->exists || NULL == backend->remove)
       return SAVE_STORE_ERR;
 
+   s_backend_explicit = true;
    s_backend = backend;
    return s_backend->init();
 }

@@ -52,7 +52,16 @@ typedef struct save_backend_s
 } save_backend_t;
 
 
+/* Inicializa o armazenamento. Tenta o cartao SD primeiro; se ele nao estiver
+** presente ou falhar, usa o LittleFS da particao "saves" da flash. */
 int save_store_init(void);
+
+/* Reavalia o meio de armazenamento (util para inserir o cartao depois do
+** boot). Volta ao SD se ele estiver disponivel, senao mantem o LittleFS. */
+int save_store_rescan(void);
+
+/* Backend do cartao SD (definido em save_store_sd.cpp). */
+const save_backend_t *save_store_sd_backend(void);
 
 
 int save_store_set_backend(const save_backend_t *backend);

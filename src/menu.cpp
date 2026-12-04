@@ -17,6 +17,7 @@
 #include "menu.h"
 #include "nes_input.h"
 #include "romstore.h"
+#include "save_store.h"
 
 #define MENU_MAX_VISIBLE  8
 #define MENU_LINE_H       18
@@ -82,6 +83,15 @@ static void menu_serial_debug(int c, int *redraw)
          *redraw = 1;
          break;
 
+      case 's':
+      case 'S':
+         printf("menu: backend de saves: %s\n", save_store_backend_name());
+         printf("menu: reavaliando o cartao SD...\n");
+         save_store_rescan();
+         printf("menu: backend ativo: %s\n", save_store_backend_name());
+         *redraw = 1;
+         break;
+
       default:
          break;
    }
@@ -108,6 +118,18 @@ static void menu_draw(int sel)
    }
 
    lcd_text_center(28, "Selecione o jogo:", LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+
+   /* Meio de armazenamento ativo: SD (quando presente) ou flash interna. */
+   {
+      const char *backend = save_store_backend_name();
+      int is_sd = (0 == strcmp(backend, "sd"));
+      char info[32];
+
+      snprintf(info, sizeof(info), "Saves: %s", is_sd ? "cartao SD" : "flash");
+      lcd_text_center(44, info,
+                      is_sd ? LCD_COLOR_GREEN : LCD_COLOR_GRAY,
+                      LCD_COLOR_BLACK);
+   }
 
    /* janela da lista (rola para manter o item selecionado visivel) */
    if (sel >= MENU_MAX_VISIBLE)
@@ -166,7 +188,7 @@ int menu_run(void)
    /* garante que a task de display nao esta mandando nada para a tela */
    lcd_display_wait_idle();
 
-   printf("menu: teclas seriais: 1-9=jogo r=rotacao b=backlight c=cores t=teste\n");
+   printf("menu: teclas seriais: 1-9=jogo r=rotacao b=backlight c=cores t=teste s=SD\n");
 
    if (count <= 0)
    {

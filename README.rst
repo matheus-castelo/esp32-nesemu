@@ -14,12 +14,15 @@ Estado atual
   As bordas ficam pretas; isso reduz a banda SPI de ~23 ms para ~9 ms por
   quadro a 40 MHz.
 * Sem áudio nesta versão (``ENABLE_SOUND=0``).
-* Saves em LittleFS na partição ``saves`` (128 KB) para NES e para cart RAM
-  de GB/GBC de até 8 KB. Jogos com cart RAM de 32 KB rodam, mas não salvam,
-  porque a RAM interna não comporta o núcleo CGB + framebuffer + 32 KB com
-  Bluetooth ativo.
-* MicroSD e áudio I2S ficam para uma fase posterior; o hardware atual não
-  tem esses módulos.
+* Saves no cartão MicroSD (pasta ``/saves``) quando ele está presente;
+  sem cartão, o firmware cai automaticamente para o LittleFS da partição
+  ``saves`` (128 KB). O formato ``NSAV`` é o mesmo nos dois meios.
+* Cart RAM de GB/GBC de até 8 KB é persistida. Jogos com 32 KB rodam, mas
+  não salvam, porque a RAM interna não comporta o núcleo CGB + framebuffer
+  + 32 KB com Bluetooth ativo. O SD não resolve essa limitação de RAM.
+* As ROMs continuam na partição ``roms`` da flash (``mmap``); o SD é usado
+  para saves nesta versão, não para carregar ROMs.
+* Áudio I2S fica para uma fase posterior.
 
 Desempenho medido
 -----------------
@@ -49,9 +52,29 @@ Display ST7789 240x240 (SPI):
     BL     5
     =====  =====
 
-O pino CS do display não é controlado por GPIO. Por isso, um cartão SD
-futuro deve usar um barramento HSPI separado, com pinos livres (por exemplo,
-SCLK 27, MOSI 13, MISO 14 e CS 21), nunca 23/18/2/4/5.
+O pino CS do display não é controlado por GPIO. Por isso, o cartão SD usa um
+barramento **HSPI separado** do display (VSPI), nunca os pinos 23/18/2/4/5:
+
+    =====  =====
+    Sinal  GPIO
+    =====  =====
+    SCLK   27
+    MOSI   13
+    MISO   14
+    CS     21
+    =====  =====
+
+Use preferencialmente um módulo MicroSD **3,3 V nativo** (ou alimente o VCC
+em 5 V/VIN, se o módulo tiver regulador). GND comum, fios curtos e um
+capacitor de 100 µF na alimentação ajudam na estabilidade. O SPI do SD começa
+em 20 MHz; ``SD_FREQ`` no ``platformio.ini`` pode ser ajustado.
+
+A pinagem é configurável em ``platformio.ini``: ``SD_SCLK``, ``SD_MOSI``,
+``SD_MISO`` e ``SD_CS``.
+
+O cartão deve estar formatado em **FAT32**; a biblioteca ``SD`` do core
+Arduino-ESP32 2.0.x não monta exFAT/SDXC. Cartões de 8 a 32 GB em FAT32 são
+a opção mais compatível.
 
 Controle DualShock 4 (Bluetooth):
 
@@ -101,11 +124,22 @@ A porta serial padrão é ``/dev/ttyUSB0`` (ajuste ``upload_port`` no
 Saves
 -----
 
-* Backend atual: LittleFS na partição ``saves``.
+* Backend preferido: cartão MicroSD, na pasta ``/saves``.
+* Fallback automático: se o cartão não estiver presente ou falhar na
+  montagem, usa o LittleFS da partição ``saves`` (128 KB da flash).
 * Formato: cabeçalho ``NSAV`` com versão, sistema, tamanho da ROM, tamanho do
   payload, CRC32 e campo RTC reservado.
 * A gravação é feita em arquivo temporário seguida de ``rename`` para reduzir
-  o risco de corrupção.
+  o risco de corrupção, tanto no SD quanto na flash.
+* O menu mostra ``Saves: cartao SD`` ou ``Saves: flash``. A tecla ``s`` na
+  serial reavalia o cartão sem reiniciar a placa (útil para inserir o SD
+  depois do boot).
+* Saves antigos que ficaram no LittleFS **não são copiados automaticamente**
+  para o SD. Se precisar mantê-los, remova o cartão ao abrir o jogo uma vez
+  ou copie os arquivos ``/s<hash>.sav`` manualmente para ``/saves`` no cartão.
+* A montagem do SD consome alguns KB de heap; os números de FPS/heap da seção
+  de desempenho foram medidos sem cartão. Meça novamente na placa com o SD
+  conectado.
 * NES: SRAM de bateria é carregada ao abrir o jogo, salva a cada 2 minutos e
   ao sair.
 * GB/GBC: cart RAM é carregada ao abrir, salva a cada 2 minutos se o jogo
@@ -124,7 +158,8 @@ Estrutura do repositório
 * ``src/romstore.c``: container e ``mmap`` da flash.
 * ``src/gb_emu.cpp``: frontend Peanut-GB, paletas, input e saves.
 * ``src/lcd.cpp`` / ``src/lcd.h``: display, DMA e envio dos quadros.
-* ``src/save_store.cpp`` / ``.h``: backend de saves.
+* ``src/save_store.cpp`` / ``.h``: API de saves e backend LittleFS.
+* ``src/save_store_sd.cpp``: backend do cartão MicroSD (HSPI).
 * ``lib/nofrendo``: núcleo NES.
 * ``lib/peanut-gb``: núcleo Game Boy/GBC.
 
