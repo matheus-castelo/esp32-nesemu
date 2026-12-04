@@ -44,9 +44,9 @@
 #define SAVE_SD_DIR    "/saves"
 
 static bool      s_sd_ready = false;
-static int       s_module_hint = -1;   /* -1=nao testado, 0=nao visto, 1=provavel */
+static int       s_module_hint = -1;
+static bool      s_probe_quiet = false;
 static SPIClass  s_sdspi(HSPI);
-
 
 static void log_msg(const char *fmt, ...)
 {
@@ -61,8 +61,6 @@ static void log_msg(const char *fmt, ...)
    fflush(stdout);
 }
 
-
-/* Monta o caminho completo no cartao: /saves/s<hash>.sav[.tmp] */
 static int sd_path(char *out, size_t out_size, const char *key,
                    const char *suffix)
 {
@@ -77,14 +75,6 @@ static int sd_path(char *out, size_t out_size, const char *key,
    return (n > 0 && (size_t)n < out_size) ? SAVE_STORE_OK : SAVE_STORE_ERR;
 }
 
-
-/*
-** Sem cartao, o modulo e' passivo: nao existe pino de card-detect nesta
-** placa. Mas muitos modulos tem pull-ups de 10k em MISO/CS. Se o modulo
-** estiver conectado e alimentado, essas linhas ficam em nivel alto mesmo sem
-** cartao; se estiver ausente/desligado, ficam flutuando. O teste abaixo e'
-** apenas um indicativo (nao substitui inserir o cartao).
-*/
 static void sd_probe_lines(void)
 {
    int miso_high = 0;
@@ -93,6 +83,7 @@ static void sd_probe_lines(void)
    int cs_pd;
    int miso_pu;
    int cs_pu;
+   int old_hint = s_module_hint;
    int i;
 
    pinMode(SD_MISO, INPUT);
@@ -122,11 +113,11 @@ static void sd_probe_lines(void)
 
    s_module_hint = ((miso_high == 8) || (cs_high == 8)) ? 1 : 0;
 
-   log_msg("teste SD: MISO alto=%d/8 (pd=%d pu=%d) CS alto=%d/8 (pd=%d pu=%d) -> modulo %s",
-           miso_high, miso_pd, miso_pu, cs_high, cs_pd, cs_pu,
-           (1 == s_module_hint) ? "provavelmente presente" : "nao detectado");
+   if (!s_probe_quiet || old_hint != s_module_hint)
+      log_msg("teste SD: MISO alto=%d/8 (pd=%d pu=%d) CS alto=%d/8 (pd=%d pu=%d) -> modulo %s",
+              miso_high, miso_pd, miso_pu, cs_high, cs_pd, cs_pu,
+              (1 == s_module_hint) ? "provavelmente presente" : "nao detectado");
 }
-
 
 static int sd_init(void)
 {
@@ -135,15 +126,13 @@ static int sd_init(void)
 
    sd_probe_lines();
 
-   /* O SD.begin() chama spi.begin() sem pinos; por isso o barramento e'
-   ** iniciado antes, com os pinos customizados. A chamada interna vira
-   ** no-op porque o barramento ja' esta' ativo. */
    s_sdspi.begin(SD_SCLK, SD_MISO, SD_MOSI, SD_CS);
 
    if (!SD.begin(SD_CS, s_sdspi, SD_FREQ, SD_MOUNT_POINT))
    {
-      log_msg("cartao SD ausente ou invalido (SCLK=%d MISO=%d MOSI=%d CS=%d)",
-              SD_SCLK, SD_MISO, SD_MOSI, SD_CS);
+      if (!s_probe_quiet)
+         log_msg("cartao SD ausente ou invalido (SCLK=%d MISO=%d MOSI=%d CS=%d)",
+                 SD_SCLK, SD_MISO, SD_MOSI, SD_CS);
       s_sdspi.end();
       return SAVE_STORE_ERR;
    }
@@ -166,6 +155,16 @@ static int sd_init(void)
    return SAVE_STORE_OK;
 }
 
+extern "C" int save_store_sd_try_mount(void)
+{
+   int r;
+
+   s_probe_quiet = true;
+   r = sd_init();
+   s_probe_quiet = false;
+
+   return r;
+}
 
 static int sd_write(const char *key, const void *header, size_t header_len,
                     const void *payload, size_t payload_len)
@@ -203,8 +202,6 @@ static int sd_write(const char *key, const void *header, size_t header_len,
       return SAVE_STORE_ERR;
    }
 
-   /* Mesma gravacao atomica do backend flash: so' substitui o save antigo
-   ** depois que o .tmp foi escrito e fechado por inteiro. */
    if (SD.exists(path))
       SD.remove(path);
 
@@ -217,7 +214,6 @@ static int sd_write(const char *key, const void *header, size_t header_len,
 
    return SAVE_STORE_OK;
 }
-
 
 static int sd_read(const char *key, void *header, size_t header_len,
                    void *payload, size_t max_payload, size_t *payload_len)
@@ -260,7 +256,6 @@ static int sd_read(const char *key, void *header, size_t header_len,
    return SAVE_STORE_OK;
 }
 
-
 static int sd_exists(const char *key)
 {
    char path[64];
@@ -273,7 +268,6 @@ static int sd_exists(const char *key)
 
    return SD.exists(path) ? 1 : 0;
 }
-
 
 static int sd_remove(const char *key)
 {
@@ -291,7 +285,6 @@ static int sd_remove(const char *key)
    return SD.remove(path) ? SAVE_STORE_OK : SAVE_STORE_ERR;
 }
 
-
 static const save_backend_t s_sd_backend =
 {
    "sd",
@@ -302,12 +295,10 @@ static const save_backend_t s_sd_backend =
    sd_remove
 };
 
-
 extern "C" const save_backend_t *save_store_sd_backend(void)
 {
    return &s_sd_backend;
 }
-
 
 extern "C" int save_store_sd_info(uint64_t *total_bytes, uint64_t *used_bytes)
 {
@@ -321,7 +312,6 @@ extern "C" int save_store_sd_info(uint64_t *total_bytes, uint64_t *used_bytes)
 
    return 1;
 }
-
 
 extern "C" int save_store_sd_module_hint(void)
 {

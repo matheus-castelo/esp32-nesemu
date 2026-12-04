@@ -51,38 +51,27 @@ typedef struct save_backend_s
    int  (*remove)(const char *key);
 } save_backend_t;
 
-
-/* Inicializa o armazenamento. Tenta o cartao SD primeiro; se ele nao estiver
-** presente ou falhar, usa o LittleFS da particao "saves" da flash. */
 int save_store_init(void);
 
-/* Reavalia o meio de armazenamento (util para inserir o cartao depois do
-** boot). Volta ao SD se ele estiver disponivel, senao mantem o LittleFS. */
 int save_store_rescan(void);
 
-/* Backend do cartao SD (definido em save_store_sd.cpp). */
 const save_backend_t *save_store_sd_backend(void);
 
-/* Informacoes do cartao SD. Retorna 1 se ele estiver montado, 0 caso
-** contrario. total/used sao preenchidos em bytes quando nao forem NULL. */
 int save_store_sd_info(uint64_t *total_bytes, uint64_t *used_bytes);
 
-/* Indicativo de modulo SD presente, obtido pelas pull-ups das linhas MISO/CS
-** quando o cartao nao responde. Retorna 1 = provavelmente presente,
-** 0 = nao detectado e -1 = ainda nao testado. Nao substitui o cartao. */
 int save_store_sd_module_hint(void);
 
+int save_store_sd_try_mount(void);
+
+int save_store_poll_sd(void);
 
 int save_store_set_backend(const save_backend_t *backend);
-
 
 const save_backend_t *save_store_get_backend(void);
 const char *save_store_backend_name(void);
 
-
 int save_store_make_key(const char *rom_name, uint32_t rom_size,
                         uint8_t system, char *out, size_t out_size);
-
 
 int save_store_write(const char *key, uint8_t system, uint32_t rom_size,
                      const void *payload, size_t len);

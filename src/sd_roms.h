@@ -26,11 +26,9 @@ typedef struct
    uint32_t size;
    uint16_t mapper;
    uint8_t  flags;
-   uint8_t  system;   /* ROMS_SYSTEM_NES, _GB ou _GBC */
+   uint8_t  system;
 } sd_rom_entry_t;
 
-/* Le /roms (ou a raiz) do cartao. Tenta montar o SD se ainda nao estiver
-** montado. Retorna o numero de ROMs validos encontrados. */
 int sd_roms_scan(void);
 
 int sd_roms_count(void);
@@ -40,4 +38,4 @@ const sd_rom_entry_t *sd_roms_get(int index);
 }
 #endif
 
-#endif /* ESP32_NESEMU_SD_ROMS_H */
+#endif

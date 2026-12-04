@@ -13,10 +13,6 @@ import argparse
 import re
 import sys
 
-# ----------------------------------------------------------------------
-# Mini assembler 6502
-# ----------------------------------------------------------------------
-
 MODES = {
     "LDA": {"imm": 0xA9, "zp": 0xA5, "zpx": 0xB5, "abs": 0xAD, "absx": 0xBD,
             "absy": 0xB9, "indx": 0xA1, "indy": 0xB1, "acc": 0x0A},
@@ -53,13 +49,12 @@ SINGLE = {"TAX": 0xAA, "TXA": 0x8A, "TAY": 0xA8, "TYA": 0x98, "TSX": 0xBA,
 
 LABEL_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*([+-])\s*(\$?[0-9A-Fa-fx]+)$")
 
-
 class Asm:
     def __init__(self, org=0x8000):
         self.org = org
         self.code = bytearray()
         self.labels = {}
-        self.fixups = []      # (offset, label, delta, kind, pc)
+        self.fixups = []
 
     def pc(self):
         return self.org + len(self.code)
@@ -81,7 +76,7 @@ class Asm:
         try:
             return self._num(text), None, 0
         except ValueError:
-            # referencia a um label definido depois (corrigida no final)
+
             return None, text, 0
 
     def _label_ref(self, text):
@@ -178,7 +173,6 @@ class Asm:
             self.code.append(value & 0xFF)
             return
 
-        # zp / abs / indexados
         if mode == "idxx":
             mode = "zpx" if (value is not None and value < 0x100 and "zpx" in table) else "absx"
         elif mode == "idxy":
@@ -198,7 +192,6 @@ class Asm:
             self.code.append(value & 0xFF)
             return
 
-        # absoluto (com ou sem indice)
         if label is not None:
             self.fixups.append((len(self.code), label, delta, "abs", 0))
             self.code.extend(b"\0\0")
@@ -236,8 +229,6 @@ class Asm:
                 continue
             self.emit_instr(mn, operand)
 
-        # resolve os labels (labels ainda indefinidos ficam com 0 -- isso
-        # acontece na primeira passagem, usada so para medir o tamanho)
         for off, label, delta, kind, pc in self.fixups:
             if label not in self.labels:
                 continue
@@ -253,11 +244,6 @@ class Asm:
                 self.code[off + 1] = (addr >> 8) & 0xFF
 
         return bytes(self.code)
-
-
-# ----------------------------------------------------------------------
-# Dados do ROM de teste
-# ----------------------------------------------------------------------
 
 def tile_pattern(n):
     """Padrao 8x8 (2bpp planar) em funcao do indice do tile."""
@@ -289,13 +275,11 @@ def tile_pattern(n):
         out[row + 8] = hi
     return bytes(out)
 
-
 def build_chr():
     chr_data = bytearray(8192)
     for t in range(512):
         chr_data[t * 16:(t + 1) * 16] = tile_pattern(t)
     return bytes(chr_data)
-
 
 def build_nametable():
     nt = bytearray(960)
@@ -305,7 +289,6 @@ def build_nametable():
         nt[i] = ((x // 2) * 3 + (y // 2) * 5) & 0xFF
     return bytes(nt)
 
-
 def build_attributes():
     attr = bytearray(64)
     for cy in range(8):
@@ -314,18 +297,16 @@ def build_attributes():
             attr[cy * 8 + cx] = v | (v << 2) | (v << 4) | (v << 6)
     return bytes(attr)
 
-
 def build_palette():
     pal = [
-        0x0F,                                          # $3F00 universal
-        0x01, 0x11, 0x21,                             # paleta 0 (azuis)
-        0x06, 0x16, 0x26,                             # paleta 1 (vermelhos)
-        0x09, 0x19, 0x29,                             # paleta 2 (verdes)
-        0x00, 0x10, 0x30,                             # paleta 3 (ciano)
+        0x0F,
+        0x01, 0x11, 0x21,
+        0x06, 0x16, 0x26,
+        0x09, 0x19, 0x29,
+        0x00, 0x10, 0x30,
     ]
     pal += [0x0F] * (32 - len(pal))
     return bytes(pal)
-
 
 PROGRAM = """
     SEI
@@ -408,7 +389,6 @@ nmi_handler:
     RTI
 """
 
-
 def build_rom():
     asm = Asm(0x8000)
     code = asm.assemble(PROGRAM.strip().splitlines())
@@ -417,19 +397,15 @@ def build_rom():
     nt = build_nametable()
     attr = build_attributes()
 
-    # dados logo depois do codigo
     data_pc = asm.pc()
     asm.labels["pal_data"] = data_pc
     asm.labels["nt_data"] = data_pc + len(pal)
     asm.labels["scroll"] = 0x0010
 
-    # o codigo referencia pal_data/nt_data: precisa ser remontado com os
-    # labels ja definidos (o tamanho do codigo nao muda)
     asm2 = Asm(0x8000)
     asm2.labels.update(asm.labels)
     code = asm2.assemble(PROGRAM.strip().splitlines())
 
-    # 2 bancos de PRG (32 kB) -> mapeados em $8000-$FFFF (vetores em $FFFA)
     prg = bytearray(b"\xFF" * 32768)
     prg[0:len(code)] = code
     off = len(code)
@@ -439,7 +415,6 @@ def build_rom():
     off += len(nt)
     prg[off:off + len(attr)] = attr
 
-    # vetores
     prg[0x7FFA] = asm2.labels["nmi_handler"] & 0xFF
     prg[0x7FFB] = (asm2.labels["nmi_handler"] >> 8) & 0xFF
     prg[0x7FFC] = 0x00
@@ -449,13 +424,12 @@ def build_rom():
 
     header = bytearray(16)
     header[0:4] = b"NES\x1a"
-    header[4] = 2        # 2 bancos de PRG (32 kB)
-    header[5] = 1        # 1 banco de CHR (8 kB)
-    header[6] = 0x00     # mirroring horizontal, sem bateria, sem trainer
-    header[7] = 0x00     # mapper 0 (NROM)
+    header[4] = 2
+    header[5] = 1
+    header[6] = 0x00
+    header[7] = 0x00
 
     return bytes(header) + bytes(prg) + build_chr()
-
 
 def main():
     ap = argparse.ArgumentParser(description="gera um ROM .nes de teste")
@@ -474,7 +448,6 @@ def main():
 
     print("ROM de teste -> %s (%d bytes)" % (args.output, len(rom)))
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

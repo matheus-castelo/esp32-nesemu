@@ -28,8 +28,6 @@
 #define MENU_LINE_H       18
 #define MENU_LIST_Y       68
 
-/* Teste de cores pela serial: cada cor fica ~0,7 s na tela. Se o backlight
-** estiver ligado mas nenhuma cor aparecer, o problema esta nos dados/SPI. */
 static void menu_color_test(void)
 {
    static const uint16_t colors[] =
@@ -148,8 +146,7 @@ static void menu_draw_sd_status(void)
    }
    else
    {
-      /* Sem cartao, o modulo e' passivo. O melhor indicativo que temos sao as
-      ** pull-ups de MISO/CS amostradas por save_store_sd.cpp. */
+
       int hint = save_store_sd_module_hint();
 
       if (hint > 0)
@@ -176,7 +173,6 @@ static void menu_draw(int sel, int source)
    lcd_text_center(6, "ESP32 NESEMU", LCD_COLOR_CYAN, LCD_COLOR_BLACK);
    lcd_set_font(1);
 
-   /* Linha 1: de onde vem a lista atual. */
    {
       char line[48];
       if (source == 0)
@@ -189,10 +185,8 @@ static void menu_draw(int sel, int source)
                       LCD_COLOR_BLACK);
    }
 
-   /* Linha 2: estado fisico do modulo/cartao SD. */
    menu_draw_sd_status();
 
-   /* Linha 3: onde os saves estao sendo gravados agora. */
    {
       const char *backend = save_store_backend_name();
       int is_sd = (0 == strcmp(backend, "sd"));
@@ -242,7 +236,7 @@ static void menu_draw(int sel, int source)
    }
    else
    {
-      /* janela da lista (rola para manter o item selecionado visivel) */
+
       if (sel >= MENU_MAX_VISIBLE)
          first = sel - MENU_MAX_VISIBLE + 1;
 
@@ -301,7 +295,6 @@ static void menu_draw(int sel, int source)
       }
    }
 
-   /* rodape */
    lcd_draw_rect(0, LCD_HEIGHT - 26, LCD_WIDTH, 26, LCD_COLOR_GRAY);
    lcd_text(4, LCD_HEIGHT - 22, "X=escolher  L1/R1=fonte",
             LCD_COLOR_WHITE, LCD_COLOR_BLACK);
@@ -313,7 +306,6 @@ static void menu_draw(int sel, int source)
       lcd_text_center(LCD_HEIGHT - 12, "PS4 conectado",
                       LCD_COLOR_GREEN, LCD_COLOR_BLACK);
 
-   /* Dica quando a lista do SD esta' aberta: o jogo sera' gravado na flash. */
    if (source == 1 && count > 0)
       lcd_text_center(206, "X importa e substitui a flash",
                       LCD_COLOR_ORANGE, LCD_COLOR_BLACK);
@@ -322,11 +314,12 @@ static void menu_draw(int sel, int source)
 int menu_run(void)
 {
    int sel = 0;
-   int source = 0;   /* 0 = flash do ESP32, 1 = cartao SD */
+   int source = 0;
    int count = romstore_count();
    int redraw = 1;
+   int last_hint = save_store_sd_module_hint();
+   uint32_t next_sd_poll = millis() + 2000;
 
-   /* garante que a task de display nao esta mandando nada para a tela */
    lcd_display_wait_idle();
 
    printf("menu: teclas seriais: 1-9=jogo d=fonte s=SD r=rotacao b=backlight c=cores t=teste f=flash\n");
@@ -335,8 +328,7 @@ int menu_run(void)
 
    for (;;)
    {
-      /* Uma unica leitura por iteracao: move e pressed usam a mesma amostra,
-      ** senao a borda de um aperto podia ser consumida antes de ser vista. */
+
       uint16_t buttons = nes_input_poll();
       int move;
       int choose = 0;
@@ -367,12 +359,9 @@ int menu_run(void)
          redraw = 1;
       }
 
-      /* X (Cross) = A = escolhe o jogo */
       if (nes_input_menu_pressed(INP_A))
          choose = 1;
 
-      /* Serial: digito 1..9 escolhe o jogo; 'd' troca a fonte; 's' reavalia
-      ** o cartao; as outras teclas sao diagnosticos de display. */
       if (Serial.available())
       {
          int c = Serial.read();
@@ -443,7 +432,7 @@ int menu_run(void)
                if (0 == r)
                {
                   printf("menu: importado; iniciando o jogo...\n");
-                  return 0;   /* o container da flash agora tem 1 ROM */
+                  return 0;
                }
 
                printf("menu: importacao falhou (%d)\n", r);
@@ -453,6 +442,38 @@ int menu_run(void)
             }
          }
          choose = 0;
+      }
+
+      if (!save_store_sd_info(NULL, NULL))
+      {
+         uint32_t now = millis();
+
+         if ((int32_t)(now - next_sd_poll) >= 0)
+         {
+            next_sd_poll = now + 2000;
+
+            if (SAVE_STORE_OK == save_store_poll_sd())
+            {
+               printf("menu: cartao SD reconhecido automaticamente\n");
+
+               if (source == 1)
+               {
+                  sel = 0;
+                  count = sd_roms_scan();
+               }
+               redraw = 1;
+            }
+            else
+            {
+               int hint = save_store_sd_module_hint();
+
+               if (hint != last_hint)
+               {
+                  last_hint = hint;
+                  redraw = 1;
+               }
+            }
+         }
       }
 
       if (redraw)

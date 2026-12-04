@@ -23,17 +23,16 @@
 
 #include "nes_input.h"
 
-static uint16_t s_current = 0;   /* mascara atual */
-static uint16_t s_previous = 0;  /* mascara da leitura anterior */
-static uint16_t s_edges = 0;     /* botoes que acabaram de ser pressionados */
+static uint16_t s_current = 0;
+static uint16_t s_previous = 0;
+static uint16_t s_edges = 0;
 
-/* Repeticao de tecla no menu */
 static uint32_t s_hold_start = 0;
 static uint32_t s_hold_next = 0;
 static uint16_t s_hold_mask = 0;
 
-#define MENU_REPEAT_DELAY    400   /* ms ate comecar a repetir */
-#define MENU_REPEAT_RATE     150   /* ms entre repeticoes */
+#define MENU_REPEAT_DELAY    400
+#define MENU_REPEAT_RATE     150
 
 static void ps4_on_connect(void)
 {
@@ -94,25 +93,19 @@ uint16_t nes_input_poll(void)
       return 0;
    }
 
-   /* D-pad */
    if (PS4.Up())       mask |= INP_UP;
    if (PS4.Down())     mask |= INP_DOWN;
    if (PS4.Left())     mask |= INP_LEFT;
    if (PS4.Right())    mask |= INP_RIGHT;
 
-   /* A (Confirmar / Interagir / Pular): Cross (X) */
    if (PS4.Cross())    mask |= INP_A;
 
-   /* B (Cancelar / Correr / Voltar): Square ([]) ou Circle (O) */
    if (PS4.Square() || PS4.Circle()) mask |= INP_B;
 
-   /* Start (Menu / Pausa): Options ou clique no Touchpad */
    if (PS4.Options() || PS4.Touchpad()) mask |= INP_START;
 
-   /* Select (Organizar / Selecionar): Share */
    if (PS4.Share())    mask |= INP_SELECT;
 
-   /* botoes extras (usados pela aplicacao) */
    if (PS4.L1())       mask |= INP_EXT_L1;
    if (PS4.R1())       mask |= INP_EXT_R1;
    if (PS4.Triangle()) mask |= INP_EXT_TRI;
@@ -146,7 +139,7 @@ int nes_input_menu_move(uint16_t now)
 
    if (dir != s_hold_mask)
    {
-      /* novo aperto: dispara imediatamente */
+
       s_hold_mask = dir;
       s_hold_start = now_ms;
       s_hold_next = now_ms + MENU_REPEAT_DELAY;

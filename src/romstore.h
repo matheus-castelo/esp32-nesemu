@@ -46,7 +46,6 @@ extern "C" {
 #define ROMS_FLAG_BATTERY  0x01
 #define ROMS_FLAG_TRAINER  0x02
 
-/* Sistemas suportados (campo system de roms_entry_t) */
 #define ROMS_SYSTEM_NES  0
 #define ROMS_SYSTEM_GB   1
 #define ROMS_SYSTEM_GBC  2
@@ -58,7 +57,7 @@ typedef struct
    uint32_t size;
    uint16_t mapper;
    uint8_t  flags;
-   uint8_t  system;   /* 0=NES, 1=GB, 2=GBC  (era "pad", compat. v1) */
+   uint8_t  system;
 } __attribute__((packed)) roms_entry_t;
 
 typedef struct
@@ -71,36 +70,24 @@ typedef struct
    uint32_t total;
 } __attribute__((packed)) roms_header_t;
 
-/* Abre a particao e le o indice. Retorna 0 em caso de sucesso. */
 int romstore_init(void);
 
-/* Libera o mapeamento (so no fim do programa). */
 void romstore_free(void);
 
-/* Libera a copia em RAM do ROM atual, mantendo o indice/container mapeado.
-** Use ao voltar ao menu para devolver a RAM ao Bluetooth/menu. */
 void romstore_unload(void);
 
-/* Numero de ROMs disponiveis. */
 int romstore_count(void);
 
-/* Entrada do indice (NULL se o indice for invalido). */
 const roms_entry_t *romstore_get(int index);
 
-/* Prepara o ROM para execucao: copia para a RAM se houver espaco, senao usa
-** o ponteiro mapeado na flash. Retorna 0 em caso de sucesso. */
 int romstore_select(int index);
 
-/* Dados do ROM selecionado (pronto para o nofrendo). */
 const uint8_t *romstore_data(void);
 
-/* Nome do ROM selecionado. */
 const char *romstore_current_name(void);
 
-/* Mapper do ROM selecionado (-1 se nenhum). */
 int romstore_current_mapper(void);
 
-/* Sistema do ROM selecionado: ROMS_SYSTEM_NES, _GB ou _GBC. */
 int romstore_current_system(void);
 
 uint32_t romstore_current_size(void);
@@ -109,4 +96,4 @@ uint32_t romstore_current_size(void);
 }
 #endif
 
-#endif /* ESP32_NESEMU_ROMSTORE_H */
+#endif

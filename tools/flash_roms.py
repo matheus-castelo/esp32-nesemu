@@ -25,7 +25,6 @@ ROOT = Path(__file__).resolve().parent.parent
 PARTITIONS = ROOT / "partitions.csv"
 DEFAULT_BIN = ROOT / "build" / "roms.bin"
 
-
 def find_partition(csv_path, name="roms"):
     """Devolve (offset, tamanho) da particao `name` em partitions.csv."""
     for raw in csv_path.read_text(encoding="utf-8").splitlines():
@@ -36,7 +35,6 @@ def find_partition(csv_path, name="roms"):
         if len(cols) >= 5 and cols[0] == name:
             return int(cols[3], 0), int(cols[4], 0)
     raise SystemExit("erro: particao '%s' nao encontrada em %s" % (name, csv_path))
-
 
 def find_esptool():
     """Procura o esptool.py no PlatformIO, no ESP-IDF, no PATH ou em ESPTOOL."""
@@ -75,7 +73,6 @@ def find_esptool():
     raise SystemExit(
         "erro: esptool.py nao encontrado. Defina ESPTOOL=/caminho/para/esptool.py"
     )
-
 
 def flash(bin_path, port=None, baud=460800, offset=None):
     bin_path = Path(bin_path).resolve()
@@ -119,7 +116,6 @@ def flash(bin_path, port=None, baud=460800, offset=None):
 
     return subprocess.call(cmd)
 
-
 def main():
     ap = argparse.ArgumentParser(description="Grava os ROMs .nes na particao 'roms'")
     ap.add_argument("bin", nargs="?", default=str(DEFAULT_BIN),
@@ -135,7 +131,6 @@ def main():
         args.port = None
 
     return flash(args.bin, args.port, args.baud, args.offset)
-
 
 if __name__ == "__main__":
     sys.exit(main())

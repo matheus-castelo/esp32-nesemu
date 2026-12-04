@@ -33,7 +33,6 @@ static const save_backend_t *s_backend = NULL;
 static bool s_backend_explicit = false;
 static bool s_flash_ready = false;
 
-
 static void log_msg(const char *fmt, ...)
 {
    va_list ap;
@@ -83,12 +82,10 @@ static uint32_t hash_key(const char *name, uint32_t rom_size, uint8_t system)
    return h;
 }
 
-
 static int flash_init(void)
 {
    if (s_flash_ready)
       return SAVE_STORE_OK;
-
 
    if (!LittleFS.begin(true, "/saves", 10, "saves"))
    {
@@ -133,7 +130,6 @@ static int flash_write(const char *key, const void *header, size_t header_len,
       log_msg("escrita incompleta em '%s'", tmp);
       return SAVE_STORE_ERR;
    }
-
 
    if (LittleFS.exists(key))
       LittleFS.remove(key);
@@ -213,13 +209,10 @@ static const save_backend_t s_flash_backend =
    flash_remove
 };
 
-
 int save_store_init(void)
 {
    int r;
 
-   /* Sem backend escolhido explicitamente: prefere o cartao SD e cai para o
-   ** LittleFS da flash quando ele nao esta' presente. */
    if (!s_backend_explicit)
    {
       const save_backend_t *sd = save_store_sd_backend();
@@ -247,6 +240,28 @@ int save_store_rescan(void)
    s_backend_explicit = false;
    s_backend = NULL;
    return save_store_init();
+}
+
+int save_store_poll_sd(void)
+{
+   const save_backend_t *sd;
+
+   if (s_backend_explicit)
+      return SAVE_STORE_ERR;
+
+   if (save_store_sd_info(NULL, NULL))
+      return SAVE_STORE_OK;
+
+   sd = save_store_sd_backend();
+   if (NULL == sd)
+      return SAVE_STORE_ERR;
+
+   if (SAVE_STORE_OK != save_store_sd_try_mount())
+      return SAVE_STORE_ERR;
+
+   s_backend = sd;
+   log_msg("backend ativo: %s (cartao inserido)", s_backend->name);
+   return SAVE_STORE_OK;
 }
 
 int save_store_set_backend(const save_backend_t *backend)

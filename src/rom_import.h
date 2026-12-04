@@ -15,12 +15,10 @@
 extern "C" {
 #endif
 
-/* Retorna 0 em caso de sucesso; negativo em caso de erro. Desenha a tela de
-** loading/progresso e mede a velocidade no log serial. */
 int rom_import_sd_entry(const sd_rom_entry_t *entry);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* ESP32_NESEMU_ROM_IMPORT_H */
+#endif

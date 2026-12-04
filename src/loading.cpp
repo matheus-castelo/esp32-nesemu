@@ -20,8 +20,7 @@ static void clear_line(int y)
 
 void loading_begin(const char *title)
 {
-   /* A task de video pode estar ativa no primeiro menu; garante que nenhum
-   ** bloco pendente esta usando o SPI antes de desenhar direto. */
+
    lcd_display_wait_idle();
 
    lcd_clear(LCD_COLOR_BLACK);

@@ -127,13 +127,10 @@ int rom_import_sd_entry(const sd_rom_entry_t *item)
    loading_status(item->name, "Apagando a area de ROMs...", LCD_COLOR_ORANGE);
    loading_progress(0, item->name);
 
-   /* O container antigo esta' mapeado; desmapeia antes de apagar a flash. */
    romstore_free();
    flash_touched = true;
    t0 = esp_timer_get_time();
 
-   /* Apaga em blocos de 64 kB para atualizar a tela e dar chance ao
-   ** watchdog entre um bloco e outro. */
    {
       uint32_t erased = 0;
 
@@ -176,8 +173,6 @@ int rom_import_sd_entry(const sd_rom_entry_t *item)
    ent.flags  = item->flags;
    ent.system = item->system;
 
-   /* Usa o buffer (malloc, alinhado) como fonte para a flash; evita depender
-   ** do alinhamento de structs packed na pilha. */
    memcpy(buf, &hdr, sizeof(hdr));
    err = esp_partition_write(part, 0, buf, sizeof(hdr));
    if (ESP_OK != err)
@@ -217,9 +212,6 @@ int rom_import_sd_entry(const sd_rom_entry_t *item)
          goto fail;
       }
 
-      /* esp_partition_write exige tamanho multiplo de 4. O espaco extra e'
-      ** preenchido com 0xFF (mesmo valor da flash apagada) e nao entra no
-      ** tamanho real do ROM gravado no indice. */
       w = (n + 3u) & ~3u;
       if (w > n)
          memset(buf + n, 0xFF, w - n);
@@ -245,7 +237,6 @@ int rom_import_sd_entry(const sd_rom_entry_t *item)
 
    f.close();
 
-   /* Alinha o proximo ROM (se houver) em 16 bytes, como o pack_roms.py. */
    {
       uint32_t pad = (16u - (dst % 16u)) % 16u;
       if (pad > 0)
@@ -261,7 +252,6 @@ int rom_import_sd_entry(const sd_rom_entry_t *item)
       }
    }
 
-   /* Confere o cabecalho antes de remapear. */
    {
       roms_header_t check;
 
@@ -306,8 +296,7 @@ fail:
 
    if (flash_touched)
    {
-      /* Invalida o magic para o menu nao tentar executar um container
-      ** incompleto. O usuario pode reimportar ou regravar pelo USB. */
+
       uint32_t zero = 0;
       (void)esp_partition_write(part, 0, &zero, sizeof(zero));
       (void)romstore_init();

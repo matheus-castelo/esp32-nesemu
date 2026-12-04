@@ -16,24 +16,21 @@ import subprocess
 import sys
 from pathlib import Path
 
-Import("env")  # noqa: F821  (fornecido pelo SCons/PlatformIO)
-from SCons.Script import Exit  # noqa: E402
+Import("env")
+from SCons.Script import Exit
 
-PROJECT_DIR = Path(env.subst("$PROJECT_DIR"))  # noqa: F821
+PROJECT_DIR = Path(env.subst("$PROJECT_DIR"))
 ROMS_DIR = PROJECT_DIR / "roms"
 CONTAINER = PROJECT_DIR / "build" / "roms.bin"
 PACK = PROJECT_DIR / "tools" / "pack_roms.py"
 FLASH = PROJECT_DIR / "tools" / "flash_roms.py"
 
-
 VALID_EXTS = {".nes", ".gb", ".gbc"}
-
 
 def _rom_files():
     if not ROMS_DIR.is_dir():
         return []
     return sorted(p for p in ROMS_DIR.iterdir() if p.suffix.lower() in VALID_EXTS)
-
 
 def pack(source, target, env):
     if os.environ.get("NESEMU_SKIP_ROM_FLASH"):
@@ -49,7 +46,6 @@ def pack(source, target, env):
     rc = subprocess.call(cmd, cwd=str(PROJECT_DIR))
     if rc != 0:
         Exit(rc)
-
 
 def flash(source, target, env):
     if os.environ.get("NESEMU_SKIP_ROM_FLASH"):
@@ -67,6 +63,5 @@ def flash(source, target, env):
     if rc != 0:
         Exit(rc)
 
-
-env.AddPreAction("upload", pack)   # noqa: F821
-env.AddPostAction("upload", flash)  # noqa: F821
+env.AddPreAction("upload", pack)
+env.AddPostAction("upload", flash)

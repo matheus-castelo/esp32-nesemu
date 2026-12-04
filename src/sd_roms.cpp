@@ -47,7 +47,6 @@ static int has_ext_ci(const char *name, const char *ext)
    return (0 == strcasecmp(name + name_len - ext_len, ext)) ? 1 : 0;
 }
 
-/* Mesmos MBCs aceitos pelo Peanut-GB (tabela cart_mbc). */
 static int gb_mbc_supported(uint8_t mbc)
 {
    switch (mbc)
@@ -196,7 +195,7 @@ int sd_roms_scan(void)
 
    if (!save_store_sd_info(&total, NULL))
    {
-      /* O cartao pode ter sido inserido depois do boot. */
+
       save_store_rescan();
       if (!save_store_sd_info(&total, NULL))
          return 0;

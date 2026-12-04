@@ -39,16 +39,15 @@ VERSION = 1
 HEADER_SIZE = 20
 ENTRY_SIZE = 44
 NAME_MAX = 32
-ALIGN = 16           # alinhe cada ROM em 16 bytes (acesso mais rapido)
+ALIGN = 16
 
 FLAG_BATTERY = 0x01
-FLAG_TRAINER = 0x02   # bit1 do formato (flags iNES bit 2), apenas NES
+FLAG_TRAINER = 0x02
 
 SYSTEM_NES = 0
 SYSTEM_GB  = 1
 SYSTEM_GBC = 2
 
-# Tipos MBC do GB que sao suportados pelo Peanut-GB
 GB_MBC_SUPPORTED = {
     0x00: "ROM apenas",
     0x01: "MBC1",
@@ -76,7 +75,6 @@ GB_MBC_UNSUPPORTED = {
     0xFF: "HuC1+RAM+BATTERY",
 }
 
-
 def parse_ines(data):
     """Le o header iNES/NES2.0 e devolve (mapper, flags, system, ok)."""
     if len(data) < 16 or data[0:4] != b"NES\x1a":
@@ -95,7 +93,6 @@ def parse_ines(data):
 
     return mapper, flags, SYSTEM_NES, True
 
-
 def parse_gb(data, path):
     """
     Le o header do cartucho GB/GBC e devolve (mbc, flags, system, ok).
@@ -106,7 +103,6 @@ def parse_gb(data, path):
               (path, len(data)), file=sys.stderr)
         return 0, 0, SYSTEM_GB, False
 
-    # Verifica logo do Nintendo (0x104..0x133)
     nintendo_logo = bytes([
         0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B,
         0x03, 0x73, 0x00, 0x83, 0x00, 0x0C, 0x00, 0x0D,
@@ -117,18 +113,15 @@ def parse_gb(data, path):
     ])
     if data[0x104:0x134] != nintendo_logo:
         print("aviso: '%s' nao tem o logo Nintendo valido" % path, file=sys.stderr)
-        # nao e' fatal; o Peanut-GB emula o DMG que rejeitaria o jogo, mas podemos tentar
 
     mbc_byte = data[0x147]
     cgb_flag = data[0x143]
 
-    # CGB: bit 7 set = so GBC; bit 6 set = GBC compat; 0 = DMG apenas
     if cgb_flag & 0x80:
         system = SYSTEM_GBC
     else:
         system = SYSTEM_GB
 
-    # Bateria
     flags = FLAG_BATTERY if mbc_byte in (
         0x03, 0x06, 0x09, 0x0D, 0x0F, 0x10, 0x13, 0x1B, 0x1E, 0x22, 0xFF
     ) else 0
@@ -144,7 +137,6 @@ def parse_gb(data, path):
 
     return mbc_byte, flags, system, True
 
-
 def sanitize(name):
     """Nome para o menu: ASCII, sem quebras de linha, no maximo 31 chars."""
     out = []
@@ -155,7 +147,6 @@ def sanitize(name):
             out.append("_")
     text = "".join(out).strip()
     return text[: NAME_MAX - 1]
-
 
 def collect(args):
     """Junta os arquivos .nes/.gb/.gbc a partir de pastas e/ou nomes de arquivo."""
@@ -172,9 +163,7 @@ def collect(args):
             print("aviso: '%s' nao existe" % path, file=sys.stderr)
     return files
 
-
 SYSTEM_TAG = {SYSTEM_NES: "NES", SYSTEM_GB: "GB ", SYSTEM_GBC: "GBC"}
-
 
 def main():
     ap = argparse.ArgumentParser(
@@ -209,12 +198,11 @@ def main():
         elif ext in (".gb", ".gbc"):
             mapper, flags, system, ok = parse_gb(rom, path)
             if not ok:
-                continue   # MBC nao suportado: pula sem falhar
+                continue
         else:
             print("aviso: extensao desconhecida '%s', pulando" % path, file=sys.stderr)
             continue
 
-        # alinhamento
         while len(data) % ALIGN:
             data.append(0xFF)
 
@@ -263,7 +251,6 @@ def main():
               (len(entries), args.output, len(container), args.max_size))
 
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -47,13 +47,11 @@ void setup()
 
    memtrace("inicio do setup");
 
-   /* 1) display */
    lcd_init();
    lcd_display_start();
 
    memtrace("apos o display");
 
-   /* 2) ROMs gravados na particao "roms" da flash */
    if (0 != romstore_init())
       printf("aviso: nenhum ROM gravado (use tools/pack_roms.py)\n");
    else
@@ -65,12 +63,10 @@ void setup()
 
    memtrace("apos o save store");
 
-   /* 3) controle PS4 via Bluetooth */
    nes_input_init();
 
    memtrace("apos o Bluetooth (PS4)");
 
-   /* 4) mede a taxa efetiva do barramento de video */
    lcd_benchmark();
 
    memtrace("fim do setup");
@@ -93,11 +89,8 @@ void loop()
    printf("menu: iniciando '%s' (mapper %d)\n",
           romstore_current_name(), romstore_current_mapper());
 
-   /* A task de display e os slots de video foram liberados ao voltar ao
-   ** menu; recria antes de emular. */
    lcd_display_start();
 
-   /* Despacha pelo sistema do ROM selecionado */
    int sys = romstore_current_system();
 
    if (sys == ROMS_SYSTEM_GB || sys == ROMS_SYSTEM_GBC)
@@ -106,8 +99,7 @@ void loop()
    }
    else
    {
-      /* O nofrendo roda o jogo aqui e devolve quando o jogador pede para sair
-      ** (L1 + R1 + Triangulo) ou quando o ROM falha ao carregar. */
+
       nofrendo_main(0, NULL);
    }
 
@@ -117,8 +109,6 @@ void loop()
 
    lcd_display_wait_idle();
 
-   /* Devolve ao menu/Bluetooth toda a RAM que so' era necessaria durante
-   ** o jogo: buffers do anel, task de display e copia do ROM. */
    lcd_display_stop();
    romstore_unload();
 

@@ -17,10 +17,8 @@
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 
-
 #define PEANUT_GB_IS_LITTLE_ENDIAN 1
 #include "peanut_gb.h"
-
 
 #undef LCD_WIDTH
 #undef LCD_HEIGHT
@@ -34,21 +32,16 @@ extern "C" {
 
 #include "gb_emu.h"
 
-
 #define GB_LCD_W      160
 #define GB_LCD_H      144
 #define GB_FPS        59.73
 #define GB_FRAME_US   (1000000.0 / GB_FPS)
 
-
 #define EXIT_FRAMES   30
-
 
 #define GB_AUTOSAVE_US (120LL * 1000000LL)
 
-
 #define FB_PIXELS     ((size_t)GB_LCD_W * GB_LCD_H)
-
 
 struct gb_priv
 {
@@ -61,12 +54,10 @@ struct gb_priv
 
 static struct gb_priv *s_priv = NULL;
 
-
 static bool     s_cart_dirty = false;
 static bool     s_save_key_valid = false;
 static char     s_save_key[SAVE_STORE_KEY_MAX];
 static int64_t  s_last_save_us = 0;
-
 
 static const uint8_t *s_rom_base       = NULL;
 static size_t         s_rom_size       = 0;
@@ -74,7 +65,6 @@ static uint8_t       *s_cart_ram_base  = NULL;
 static size_t         s_cart_ram_size  = 0;
 static uint8_t       *s_fb_base        = NULL;
 static volatile bool  s_gb_error       = false;
-
 
 IRAM_ATTR static uint8_t gb_rom_read(struct gb_s *gb, const uint_fast32_t addr)
 {
@@ -84,7 +74,6 @@ IRAM_ATTR static uint8_t gb_rom_read(struct gb_s *gb, const uint_fast32_t addr)
 
    return s_rom_base[addr];
 }
-
 
 IRAM_ATTR static uint8_t gb_cart_ram_read(struct gb_s *gb, const uint_fast32_t addr)
 {
@@ -106,7 +95,6 @@ IRAM_ATTR static void gb_cart_ram_write(struct gb_s *gb, const uint_fast32_t add
    s_cart_dirty = true;
 }
 
-
 static void gb_error(struct gb_s *gb, const enum gb_error_e err,
                      const uint16_t val)
 {
@@ -114,7 +102,6 @@ static void gb_error(struct gb_s *gb, const enum gb_error_e err,
    s_gb_error = true;
    printf("[gb] erro %d (val=0x%04X)\n", (int)err, (unsigned)val);
 }
-
 
 IRAM_ATTR static void gb_lcd_draw_line(struct gb_s *gb, const uint8_t *pixels,
                                        const uint_fast8_t line)
@@ -124,7 +111,6 @@ IRAM_ATTR static void gb_lcd_draw_line(struct gb_s *gb, const uint8_t *pixels,
    memcpy(dst, pixels, GB_LCD_W);
 }
 
-
 static inline uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b)
 {
    return (uint16_t)(((uint16_t)(r >> 3) << 11) |
@@ -132,14 +118,12 @@ static inline uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b)
                      ((uint16_t)(b >> 3)));
 }
 
-
 static const uint16_t s_dmg_palette[4] = {
     rgb565(0xF8, 0xF8, 0xF8),
     rgb565(0xAC, 0xAC, 0xAC),
     rgb565(0x54, 0x54, 0x54),
     rgb565(0x00, 0x00, 0x00),
 };
-
 
 static inline uint16_t rgb555_to_565(uint16_t v)
 {
@@ -149,7 +133,6 @@ static inline uint16_t rgb555_to_565(uint16_t v)
 
    return (uint16_t)((r << 11) | (((g << 1) | (g >> 4)) << 5) | b);
 }
-
 
 static void gb_update_palette(struct gb_priv *p)
 {
@@ -164,7 +147,6 @@ static void gb_update_palette(struct gb_priv *p)
    }
 #endif
 
-
    for (i = 0; i < 4; i++)
    {
       uint16_t c = s_dmg_palette[i];
@@ -175,7 +157,6 @@ static void gb_update_palette(struct gb_priv *p)
       p->palette[0x30 | i]   = c;
    }
 }
-
 
 #define GB_KEY_A       0x01
 #define GB_KEY_B       0x02
@@ -189,7 +170,6 @@ static void gb_update_palette(struct gb_priv *p)
 static uint16_t gb_update_input(struct gb_s *gb)
 {
    uint16_t btn = nes_input_poll();
-
 
    uint8_t pad = 0xFF;
 
@@ -205,7 +185,6 @@ static uint16_t gb_update_input(struct gb_s *gb)
    gb->direct.joypad = pad;
    return btn;
 }
-
 
 static int gb_check_exit(uint16_t btn)
 {
@@ -227,7 +206,6 @@ static int gb_check_exit(uint16_t btn)
 
    return 0;
 }
-
 
 static struct gb_priv *gb_priv_alloc(void)
 {
@@ -299,7 +277,6 @@ static void gb_priv_free(struct gb_priv *p)
 
    free(p);
 }
-
 
 static int gb_save_prepare_key(void)
 {
@@ -393,7 +370,6 @@ static int gb_save_flush(const char *motivo)
    return r;
 }
 
-
 extern "C" void gb_main(void)
 {
    enum gb_init_error_e init_err;
@@ -408,11 +384,9 @@ extern "C" void gb_main(void)
    printf("[gb] heap livre antes: %u bytes\n",
           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 
-
    s_rom_base = (const uint8_t *)romstore_data();
    s_rom_size = romstore_current_size();
    s_gb_error = false;
-
 
    s_priv = gb_priv_alloc();
    if (NULL == s_priv)
@@ -421,7 +395,6 @@ extern "C" void gb_main(void)
              (unsigned)sizeof(struct gb_s));
       return;
    }
-
 
    s_priv->gb->direct.priv = s_priv;
 
@@ -435,7 +408,6 @@ extern "C" void gb_main(void)
       s_priv = NULL;
       return;
    }
-
 
    cart_ram_size = (size_t)gb_get_save_size(s_priv->gb);
    if (cart_ram_size > 0)
@@ -461,17 +433,13 @@ extern "C" void gb_main(void)
          s_cart_ram_size       = 0;
       }
 
-
       gb_save_load();
    }
-
 
    gb_init_lcd(s_priv->gb, gb_lcd_draw_line);
    s_priv->gb->direct.frame_skip = 0;
 
-
    gb_update_palette(s_priv);
-
 
    lcd_display_wait_idle();
    lcd_clear(LCD_COLOR_BLACK);
@@ -488,7 +456,6 @@ extern "C" void gb_main(void)
           );
    printf("[gb] iniciado. L1+R1+Tri para sair.\n");
 
-
    uint32_t frame     = 0;
    int64_t  target_us = esp_timer_get_time();
    int64_t  fps_t     = target_us;
@@ -499,9 +466,7 @@ extern "C" void gb_main(void)
    {
       target_us += (int64_t)GB_FRAME_US;
 
-
       uint16_t btn = gb_update_input(s_priv->gb);
-
 
       gb_run_frame(s_priv->gb);
       frame++;
@@ -513,12 +478,9 @@ extern "C" void gb_main(void)
          break;
       }
 
-
       gb_update_palette(s_priv);
 
-
       lcd_push_gb_frame(s_priv->fb, GB_LCD_W, GB_LCD_H, s_priv->palette);
-
 
       {
          int64_t rtc_now = esp_timer_get_time();
@@ -530,13 +492,11 @@ extern "C" void gb_main(void)
          }
       }
 
-
       if (s_cart_dirty &&
           (esp_timer_get_time() - s_last_save_us) >= GB_AUTOSAVE_US)
       {
          gb_save_flush("auto");
       }
-
 
       if (fps_f >= 300)
       {
@@ -552,13 +512,11 @@ extern "C" void gb_main(void)
          fps_f = 0;
       }
 
-
       if (gb_check_exit(btn))
       {
          printf("[gb] saindo por L1+R1+Tri\n");
          break;
       }
-
 
       int64_t now   = esp_timer_get_time();
       int64_t delta = target_us - now;
@@ -572,7 +530,6 @@ extern "C" void gb_main(void)
          target_us = now;
       }
    }
-
 
    gb_save_flush(s_gb_error ? "erro" : "saida");
 

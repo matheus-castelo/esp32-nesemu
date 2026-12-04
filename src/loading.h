@@ -24,4 +24,4 @@ void loading_fail(const char *line1, const char *line2);
 }
 #endif
 
-#endif /* ESP32_NESEMU_LOADING_H */
+#endif

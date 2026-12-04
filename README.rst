@@ -122,11 +122,18 @@ O menu separa claramente a origem dos jogos:
   encontrados em ``/roms`` (ou na raiz do cartão). Cada linha termina com
   ``[SD]``.
 
-Use **L1/R1** no controle ou a tecla ``d`` na serial para alternar a fonte.
+Use **L1/R1** no controle (ou a tecla ``d`` na serial) para alternar a fonte.
 A linha de status mostra:
 
-* ``Sem modulo de cartao de memoria`` em vermelho quando o SD não foi montado;
-* ``SD: 14.9 GB (12.3 GB livres)`` em verde quando o cartão está presente.
+* ``Modulo SD OK, sem cartao`` em amarelo quando o módulo está conectado e
+  alimentado, mas ainda não há cartão;
+* ``Sem cartao SD (modulo ausente?)`` em vermelho quando o módulo não dá sinal;
+* ``SD: 14.9 GB (12.3 GB livres)`` em verde quando o cartão está montado.
+
+O cartão e o módulo são verificados automaticamente a cada 2 segundos. Se você
+ligar a placa sem o cartão e inseri-lo depois, não precisa apertar nada: a tela
+atualiza sozinha assim que o SD for reconhecido. A tecla ``s`` na serial apenas
+força uma verificação imediata.
 
 Escolher um jogo da lista ``[SD]`` **copia o arquivo para a flash** antes de
 executar, porque o emulador precisa ler a ROM em alta velocidade e este ESP32
@@ -173,8 +180,8 @@ Saves
 * A gravação é feita em arquivo temporário seguida de ``rename`` para reduzir
   o risco de corrupção, tanto no SD quanto na flash.
 * O menu mostra ``Saves: cartao SD`` ou ``Saves: flash``, além do estado e do
-  tamanho do cartão. A tecla ``s`` na serial reavalia o cartão sem reiniciar a
-  placa (útil para inserir o SD depois do boot).
+  tamanho do cartão. O SD é reavaliado automaticamente a cada 2 segundos, então
+  inserir o cartão depois do boot não exige reiniciar a placa nem apertar nada.
 * Saves antigos que ficaram no LittleFS **não são copiados automaticamente**
   para o SD. Se precisar mantê-los, remova o cartão ao abrir o jogo uma vez
   ou copie os arquivos ``/s<hash>.sav`` manualmente para ``/saves`` no cartão.

@@ -23,22 +23,19 @@
 #define ROMS_MUNMAP(h)       spi_flash_munmap(h)
 #endif
 
-/* Memoria RAM interna livre (o que o heap pode entregar para o emulador) */
 #define ROMS_RAM_CAPS        (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
 
-/* Margem de RAM livre que precisamos deixar para o framebuffer (61 kB) e
-** demais buffers do emulador antes de copiar um ROM para a RAM. */
 #define ROMS_RAM_MARGIN   (96 * 1024)
 
-static const uint8_t    *s_map = NULL;      /* container mapeado na flash */
+static const uint8_t    *s_map = NULL;
 static ROMS_MMAP_HANDLE_T s_map_handle;
-static uint32_t            s_map_size = 0;  /* tamanho da particao mapeada */
-static uint32_t            s_data_off = 0;  /* inicio da area de dados */
-static const roms_entry_t *s_index = NULL;  /* tabela de indices */
+static uint32_t            s_map_size = 0;
+static uint32_t            s_data_off = 0;
+static const roms_entry_t *s_index = NULL;
 static int                s_count = 0;
 
-static const uint8_t    *s_rom = NULL;      /* ROM selecionado */
-static uint8_t          *s_rom_ram = NULL;  /* copia na RAM (se houver espaco) */
+static const uint8_t    *s_rom = NULL;
+static uint8_t          *s_rom_ram = NULL;
 static char               s_name[ROMS_NAME_MAX + 1] = "";
 static int                s_mapper = -1;
 static int                s_system = ROMS_SYSTEM_NES;
@@ -63,7 +60,7 @@ int romstore_init(void)
    esp_err_t err;
 
    if (NULL != s_map)
-      return 0;   /* ja inicializado */
+      return 0;
 
    part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
                                    ESP_PARTITION_SUBTYPE_ANY,
@@ -83,9 +80,6 @@ int romstore_init(void)
    {
       roms_header_t hdr;
 
-      /* Le apenas o cabecalho antes do mmap. Mapear a particao inteira
-      ** (2,19 MB) ocupava MMU/flash sem necessidade: o container real tem
-      ** apenas hdr.total bytes. */
       err = esp_partition_read(part, 0, &hdr, sizeof(hdr));
       if (ESP_OK != err)
       {
@@ -181,8 +175,7 @@ void romstore_free(void)
 
 void romstore_unload(void)
 {
-   /* Libera a copia em RAM do ROM, mas mantem o container mapeado para o
-   ** menu continuar listando os jogos. Chamado ao voltar para o menu. */
+
    if (NULL != s_rom_ram)
    {
       free(s_rom_ram);
@@ -215,8 +208,6 @@ int romstore_select(int index)
    if (NULL == e)
       return -1;
 
-   /* Garante que a entrada do indice aponta para dentro do container
-   ** mapeado (um indice corrompido nao pode virar leitura fora da flash). */
    if (0 == e->size ||
        e->offset < s_data_off ||
        e->offset > s_map_size ||
@@ -233,12 +224,8 @@ int romstore_select(int index)
       s_rom_ram = NULL;
    }
 
-   /* O ponteiro pode estar apontando para a copia em RAM do jogo anterior;
-   ** sem isto ele ficaria pendurado se o proximo ROM nao couber na RAM. */
    s_rom = NULL;
 
-   /* O .nes esta mapeado na flash. Se couber na RAM com folga, copiamos:
-      o emulador le a ROM o tempo todo e a RAM e bem mais rapida. */
    if (heap_caps_get_free_size(ROMS_RAM_CAPS) > (size_t)e->size + ROMS_RAM_MARGIN)
    {
       s_rom_ram = (uint8_t *)malloc(e->size);
@@ -259,7 +246,7 @@ int romstore_select(int index)
    strncpy(s_name, e->name, ROMS_NAME_MAX);
    s_name[ROMS_NAME_MAX] = '\0';
    s_mapper = e->mapper;
-   s_system = (int)e->system;   /* 0=NES, 1=GB, 2=GBC */
+   s_system = (int)e->system;
    s_size = e->size;
 
    return 0;
@@ -279,7 +266,6 @@ int romstore_current_mapper(void)
 {
    return s_mapper;
 }
-
 
 int romstore_current_system(void)
 {

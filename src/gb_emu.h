@@ -16,15 +16,10 @@
 extern "C" {
 #endif
 
-/*
-** Roda o jogo GB/GBC selecionado (romstore_current_system() == GB ou GBC).
-** Bloqueia ate o jogador sair (L1 + R1 + Triangulo) ou o ROM falhar.
-** Libera todos os recursos alocados antes de retornar.
-*/
 void gb_main(void);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* ESP32_NESEMU_GB_EMU_H */
+#endif
