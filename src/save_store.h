@@ -63,6 +63,10 @@ int save_store_rescan(void);
 /* Backend do cartao SD (definido em save_store_sd.cpp). */
 const save_backend_t *save_store_sd_backend(void);
 
+/* Informacoes do cartao SD. Retorna 1 se ele estiver montado, 0 caso
+** contrario. total/used sao preenchidos em bytes quando nao forem NULL. */
+int save_store_sd_info(uint64_t *total_bytes, uint64_t *used_bytes);
+
 
 int save_store_set_backend(const save_backend_t *backend);
 

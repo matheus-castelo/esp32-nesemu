@@ -107,8 +107,9 @@ static int sd_init(void)
    }
 
    s_sd_ready = true;
-   log_msg("cartao SD pronto: %u de %u bytes usados",
-           (unsigned)SD.usedBytes(), (unsigned)SD.totalBytes());
+   log_msg("cartao SD pronto: %llu de %llu bytes usados",
+           (unsigned long long)SD.usedBytes(),
+           (unsigned long long)SD.totalBytes());
    return SAVE_STORE_OK;
 }
 
@@ -252,4 +253,18 @@ static const save_backend_t s_sd_backend =
 extern "C" const save_backend_t *save_store_sd_backend(void)
 {
    return &s_sd_backend;
+}
+
+
+extern "C" int save_store_sd_info(uint64_t *total_bytes, uint64_t *used_bytes)
+{
+   if (!s_sd_ready)
+      return 0;
+
+   if (NULL != total_bytes)
+      *total_bytes = SD.totalBytes();
+   if (NULL != used_bytes)
+      *used_bytes = SD.usedBytes();
+
+   return 1;
 }
