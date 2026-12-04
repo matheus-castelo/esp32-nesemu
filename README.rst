@@ -58,14 +58,14 @@ barramento **HSPI separado** do display (VSPI), nunca os pinos 23/18/2/4/5:
     =====  =====
     Sinal  GPIO
     =====  =====
-    SCLK   16 (Rx2)
-    MOSI   17 (Tx2)
+    SCLK   21 (D21)
+    MOSI   22 (D22)
     MISO   19 (D19)
-    CS     21 (D21)
+    CS     17 (Tx2)
     =====  =====
 
 Os pinos 1/3 (Tx0/Rx0) não são usados porque pertencem à UART0 do USB, a
-mesma usada para gravar e para o monitor serial. O GPIO22 fica livre.
+mesma usada para gravar e para o monitor serial. O GPIO16 (Rx2) fica livre.
 
 Use preferencialmente um módulo MicroSD **3,3 V nativo** (ou alimente o VCC
 em 5 V/VIN, se o módulo tiver regulador). GND comum, fios curtos e um
@@ -79,13 +79,14 @@ O cartão deve estar formatado em **FAT32**; a biblioteca ``SD`` do core
 Arduino-ESP32 2.0.x não monta exFAT/SDXC. Cartões de 8 a 32 GB em FAT32 são
 a opção mais compatível.
 
-Módulos com pinos separados ``5`` e ``3.3`` (ou ``3.5``) normalmente têm um
-regulador e um conversor de nível: alimente pelo **5 V/VIN** e use o pino
-``3.3`` apenas como saída, sem ligar os dois ao mesmo tempo. Se o módulo for
-**3,3 V nativo**, alimente pelo 3,3 V do ESP32. Antes de conectar os sinais,
-confirme com um multímetro que MISO/MOSI/SCK/CS ficam em ~3,3 V; se ficarem em
-5 V, use um conversor de nível. Os dois pinos GND do módulo são equivalentes:
-basta um GND comum com o ESP32.
+Nesta montagem o módulo é alimentado pelo **trilho de 3,3 V** e o pino ``5``
+fica sem ligar. Isso funciona bem em módulos 3,3 V nativos ou que aceitam
+3,3 V na entrada. Se o módulo tiver regulador e exigir 5 V, a alternativa é
+alimentar pelo **5 V/VIN** e deixar o pino ``3.3`` como saída, sem ligar os
+dois ao mesmo tempo. Antes de conectar os sinais, confirme com um multímetro
+que MISO/MOSI/SCK/CS ficam em ~3,3 V; se ficarem em 5 V, use um conversor de
+nível. Os dois pinos GND do módulo são equivalentes: basta um GND comum com o
+ESP32.
 
 Controle DualShock 4 (Bluetooth):
 
