@@ -3,6 +3,7 @@ build/
 sdkconfig.old
 *.nes
 roms/
+copy/
 __pycache__/
 *.pyc
 pinagem.md
