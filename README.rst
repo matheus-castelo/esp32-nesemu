@@ -79,6 +79,14 @@ O cartão deve estar formatado em **FAT32**; a biblioteca ``SD`` do core
 Arduino-ESP32 2.0.x não monta exFAT/SDXC. Cartões de 8 a 32 GB em FAT32 são
 a opção mais compatível.
 
+Módulos com pinos separados ``5`` e ``3.3`` (ou ``3.5``) normalmente têm um
+regulador e um conversor de nível: alimente pelo **5 V/VIN** e use o pino
+``3.3`` apenas como saída, sem ligar os dois ao mesmo tempo. Se o módulo for
+**3,3 V nativo**, alimente pelo 3,3 V do ESP32. Antes de conectar os sinais,
+confirme com um multímetro que MISO/MOSI/SCK/CS ficam em ~3,3 V; se ficarem em
+5 V, use um conversor de nível. Os dois pinos GND do módulo são equivalentes:
+basta um GND comum com o ESP32.
+
 Controle DualShock 4 (Bluetooth):
 
 * D-pad: direcional.
@@ -101,6 +109,35 @@ A tabela ``partitions.csv`` reserva:
 
 O container aceita ``.nes``, ``.gb`` e ``.gbc``. O menu mostra ``[GB]`` e
 ``[GBC]`` para diferenciar os sistemas.
+
+Menu, flash e cartão SD
+-----------------------
+
+O menu separa claramente a origem dos jogos:
+
+* ``Jogos na flash do ESP32``: lista o container da partição ``roms``. Cada
+  linha termina com ``[ESP32]``.
+* ``Jogos no cartão SD``: lista os arquivos ``.nes``/``.gb``/``.gbc``
+  encontrados em ``/roms`` (ou na raiz do cartão). Cada linha termina com
+  ``[SD]``.
+
+Use **L1/R1** no controle ou a tecla ``d`` na serial para alternar a fonte.
+A linha de status mostra:
+
+* ``Sem modulo de cartao de memoria`` em vermelho quando o SD não foi montado;
+* ``SD: 14.9 GB (12.3 GB livres)`` em verde quando o cartão está presente.
+
+Escolher um jogo da lista ``[SD]`` **copia o arquivo para a flash** antes de
+executar, porque o emulador precisa ler a ROM em alta velocidade e este ESP32
+não tem PSRAM. Uma tela de loading mostra o progresso e o tempo/velocidade
+reais aparecem no log serial (``[import] ... kB/s``). A importação substitui o
+container atual da flash por um container de um único jogo; o arquivo original
+continua no cartão. Para voltar a ter vários jogos na flash, regrave o
+container pelo PC (``tools/pack_roms.py`` + ``tools/flash_roms.sh``).
+
+A pasta ``copy/`` na raiz do projeto (ignorada pelo Git) contém os ROMs atuais
+para copiar ao cartão. Coloque os arquivos em ``/roms`` ou na raiz; o cartão
+deve estar em FAT32.
 
 Compilação e gravação
 ---------------------
@@ -134,9 +171,9 @@ Saves
   payload, CRC32 e campo RTC reservado.
 * A gravação é feita em arquivo temporário seguida de ``rename`` para reduzir
   o risco de corrupção, tanto no SD quanto na flash.
-* O menu mostra ``Saves: cartao SD`` ou ``Saves: flash``. A tecla ``s`` na
-  serial reavalia o cartão sem reiniciar a placa (útil para inserir o SD
-  depois do boot).
+* O menu mostra ``Saves: cartao SD`` ou ``Saves: flash``, além do estado e do
+  tamanho do cartão. A tecla ``s`` na serial reavalia o cartão sem reiniciar a
+  placa (útil para inserir o SD depois do boot).
 * Saves antigos que ficaram no LittleFS **não são copiados automaticamente**
   para o SD. Se precisar mantê-los, remova o cartão ao abrir o jogo uma vez
   ou copie os arquivos ``/s<hash>.sav`` manualmente para ``/saves`` no cartão.
@@ -157,8 +194,11 @@ Estrutura do repositório
 ------------------------
 
 * ``src/main.cpp``: inicialização, menu e despacho NES/GB/GBC.
-* ``src/menu.cpp``: lista de ROMs e navegação.
+* ``src/menu.cpp``: lista de ROMs, origem flash/SD e navegação.
 * ``src/romstore.c``: container e ``mmap`` da flash.
+* ``src/sd_roms.cpp`` / ``.h``: varredura dos ROMs no cartão SD.
+* ``src/rom_import.cpp`` / ``.h``: cópia SD → flash e validação do container.
+* ``src/loading.cpp`` / ``.h``: tela de loading/progresso da importação.
 * ``src/gb_emu.cpp``: frontend Peanut-GB, paletas, input e saves.
 * ``src/lcd.cpp`` / ``src/lcd.h``: display, DMA e envio dos quadros.
 * ``src/save_store.cpp`` / ``.h``: API de saves e backend LittleFS.
