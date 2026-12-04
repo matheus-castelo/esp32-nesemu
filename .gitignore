@@ -6,5 +6,6 @@ roms/
 copy/
 __pycache__/
 *.pyc
-pinagem.md
+*.md
+!README.md
 
