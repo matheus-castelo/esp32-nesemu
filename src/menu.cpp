@@ -148,8 +148,19 @@ static void menu_draw_sd_status(void)
    }
    else
    {
-      lcd_text_center(44, "Sem modulo de cartao de memoria",
-                      LCD_COLOR_RED, LCD_COLOR_BLACK);
+      /* Sem cartao, o modulo e' passivo. O melhor indicativo que temos sao as
+      ** pull-ups de MISO/CS amostradas por save_store_sd.cpp. */
+      int hint = save_store_sd_module_hint();
+
+      if (hint > 0)
+         lcd_text_center(44, "Modulo SD OK, sem cartao",
+                         LCD_COLOR_YELLOW, LCD_COLOR_BLACK);
+      else if (hint == 0)
+         lcd_text_center(44, "Sem cartao SD (modulo ausente?)",
+                         LCD_COLOR_RED, LCD_COLOR_BLACK);
+      else
+         lcd_text_center(44, "Sem cartao SD",
+                         LCD_COLOR_RED, LCD_COLOR_BLACK);
    }
 }
 
@@ -204,10 +215,22 @@ static void menu_draw(int sel, int source)
       }
       else if (!save_store_sd_info(NULL, NULL))
       {
-         lcd_text_center(100, "Cartao SD ausente.", LCD_COLOR_RED,
-                         LCD_COLOR_BLACK);
-         lcd_text_center(116, "Conecte o modulo e pressione d.",
-                         LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+         int hint = save_store_sd_module_hint();
+
+         if (hint > 0)
+         {
+            lcd_text_center(100, "Modulo OK, mas sem cartao.",
+                            LCD_COLOR_YELLOW, LCD_COLOR_BLACK);
+            lcd_text_center(116, "Insira um cartao e pressione d.",
+                            LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+         }
+         else
+         {
+            lcd_text_center(100, "Cartao SD ausente.", LCD_COLOR_RED,
+                            LCD_COLOR_BLACK);
+            lcd_text_center(116, "Conecte o modulo e pressione d.",
+                            LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+         }
       }
       else
       {

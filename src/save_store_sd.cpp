@@ -44,6 +44,7 @@
 #define SAVE_SD_DIR    "/saves"
 
 static bool      s_sd_ready = false;
+static int       s_module_hint = -1;   /* -1=nao testado, 0=nao visto, 1=provavel */
 static SPIClass  s_sdspi(HSPI);
 
 
@@ -77,10 +78,62 @@ static int sd_path(char *out, size_t out_size, const char *key,
 }
 
 
+/*
+** Sem cartao, o modulo e' passivo: nao existe pino de card-detect nesta
+** placa. Mas muitos modulos tem pull-ups de 10k em MISO/CS. Se o modulo
+** estiver conectado e alimentado, essas linhas ficam em nivel alto mesmo sem
+** cartao; se estiver ausente/desligado, ficam flutuando. O teste abaixo e'
+** apenas um indicativo (nao substitui inserir o cartao).
+*/
+static void sd_probe_lines(void)
+{
+   int miso_high = 0;
+   int cs_high = 0;
+   int miso_pd;
+   int cs_pd;
+   int miso_pu;
+   int cs_pu;
+   int i;
+
+   pinMode(SD_MISO, INPUT);
+   pinMode(SD_CS, INPUT);
+
+   for (i = 0; i < 8; i++)
+   {
+      delay(1);
+      miso_high += digitalRead(SD_MISO) ? 1 : 0;
+      cs_high += digitalRead(SD_CS) ? 1 : 0;
+   }
+
+   pinMode(SD_MISO, INPUT_PULLDOWN);
+   pinMode(SD_CS, INPUT_PULLDOWN);
+   delay(2);
+   miso_pd = digitalRead(SD_MISO);
+   cs_pd = digitalRead(SD_CS);
+
+   pinMode(SD_MISO, INPUT_PULLUP);
+   pinMode(SD_CS, INPUT_PULLUP);
+   delay(2);
+   miso_pu = digitalRead(SD_MISO);
+   cs_pu = digitalRead(SD_CS);
+
+   pinMode(SD_MISO, INPUT);
+   pinMode(SD_CS, INPUT);
+
+   s_module_hint = ((miso_high == 8) || (cs_high == 8)) ? 1 : 0;
+
+   log_msg("teste SD: MISO alto=%d/8 (pd=%d pu=%d) CS alto=%d/8 (pd=%d pu=%d) -> modulo %s",
+           miso_high, miso_pd, miso_pu, cs_high, cs_pd, cs_pu,
+           (1 == s_module_hint) ? "provavelmente presente" : "nao detectado");
+}
+
+
 static int sd_init(void)
 {
    if (s_sd_ready)
       return SAVE_STORE_OK;
+
+   sd_probe_lines();
 
    /* O SD.begin() chama spi.begin() sem pinos; por isso o barramento e'
    ** iniciado antes, com os pinos customizados. A chamada interna vira
@@ -267,4 +320,10 @@ extern "C" int save_store_sd_info(uint64_t *total_bytes, uint64_t *used_bytes)
       *used_bytes = SD.usedBytes();
 
    return 1;
+}
+
+
+extern "C" int save_store_sd_module_hint(void)
+{
+   return s_module_hint;
 }

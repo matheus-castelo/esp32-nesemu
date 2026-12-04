@@ -67,6 +67,11 @@ const save_backend_t *save_store_sd_backend(void);
 ** contrario. total/used sao preenchidos em bytes quando nao forem NULL. */
 int save_store_sd_info(uint64_t *total_bytes, uint64_t *used_bytes);
 
+/* Indicativo de modulo SD presente, obtido pelas pull-ups das linhas MISO/CS
+** quando o cartao nao responde. Retorna 1 = provavelmente presente,
+** 0 = nao detectado e -1 = ainda nao testado. Nao substitui o cartao. */
+int save_store_sd_module_hint(void);
+
 
 int save_store_set_backend(const save_backend_t *backend);
 
