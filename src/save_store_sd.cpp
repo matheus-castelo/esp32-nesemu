@@ -4,7 +4,7 @@
 ** O display usa o barramento VSPI (SPI global do Arduino) com CS fixo em GND.
 ** Para nao disputar esse barramento, o cartao SD usa o HSPI com pinos proprios:
 **
-**   SCLK = 27   MOSI = 13   MISO = 14   CS = 21
+**   SCLK = 16   MOSI = 17   MISO = 19   CS = 21
 **
 ** Esses pinos podem ser trocados pelas flags SD_SCLK, SD_MOSI, SD_MISO e
 ** SD_CS no platformio.ini. A frequencia padrao e' 20 MHz (SD_FREQ), valor
@@ -25,13 +25,13 @@
 #include "save_store.h"
 
 #ifndef SD_SCLK
-#define SD_SCLK 27
+#define SD_SCLK 16
 #endif
 #ifndef SD_MOSI
-#define SD_MOSI 13
+#define SD_MOSI 17
 #endif
 #ifndef SD_MISO
-#define SD_MISO 14
+#define SD_MISO 19
 #endif
 #ifndef SD_CS
 #define SD_CS 21

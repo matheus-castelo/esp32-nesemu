@@ -58,11 +58,14 @@ barramento **HSPI separado** do display (VSPI), nunca os pinos 23/18/2/4/5:
     =====  =====
     Sinal  GPIO
     =====  =====
-    SCLK   27
-    MOSI   13
-    MISO   14
-    CS     21
+    SCLK   16 (Rx2)
+    MOSI   17 (Tx2)
+    MISO   19 (D19)
+    CS     21 (D21)
     =====  =====
+
+Os pinos 1/3 (Tx0/Rx0) não são usados porque pertencem à UART0 do USB, a
+mesma usada para gravar e para o monitor serial. O GPIO22 fica livre.
 
 Use preferencialmente um módulo MicroSD **3,3 V nativo** (ou alimente o VCC
 em 5 V/VIN, se o módulo tiver regulador). GND comum, fios curtos e um
