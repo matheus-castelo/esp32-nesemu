@@ -25,7 +25,19 @@
 #include <nofrendo.h>
 #include <bitmap.h>
 #include <vid_drv.h>
+
+/* primary_buffer definido em vid_drv.c */
+extern bitmap_t *primary_buffer;
+
 #include <nes.h>
+#include <nofconfig.h>
+#include <log.h>
+#include <osd.h>
+#include <nofrendo.h>
+#include <bitmap.h>
+#include <vid_drv.h>
+#include <nes.h>
+#include <nes_mmc.h>
 #include <event.h>
 #include <gui.h>
 #include <nesinput.h>
@@ -50,6 +62,11 @@ extern int nesemu_serial_poll(void);
 static int      s_stat_enabled = 0;
 static uint32_t s_stat_frames = 0;
 static uint32_t s_stat_window_us = 0;
+
+int nesemu_mapper_supported(int mapper)
+{
+   return mmc_peek(mapper) ? 1 : 0;
+}
 
 static int  v_init(int width, int height);
 static void v_shutdown(void);
@@ -154,30 +171,6 @@ static void v_custom_blit(bitmap_t *bmp, int num_dirties, rect_t *dirty_rects)
       return;
 
    lcd_push_nes_frame(bmp->line[0], bmp->width, bmp->pitch, bmp->height, s_palette);
-
-   if (s_stat_enabled)
-   {
-      uint32_t now = (uint32_t)esp_timer_get_time();
-
-      s_stat_frames++;
-
-      if (0 == s_stat_window_us)
-         s_stat_window_us = now;
-      else if (now - s_stat_window_us >= 1000000)
-      {
-         uint32_t elapsed = now - s_stat_window_us;
-
-         printf("stat: fps=%u frame=%u.%02u ms heap=%u pend=%d\n",
-                (unsigned)((s_stat_frames * 1000000U) / elapsed),
-                (unsigned)(elapsed / (s_stat_frames * 1000U)),
-                (unsigned)((elapsed / s_stat_frames) % 1000U) / 10U,
-                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-                lcd_display_pending());
-
-         s_stat_frames = 0;
-         s_stat_window_us = now;
-      }
-   }
 }
 
 static void (*s_audio_callback)(void *buffer, int length) = NULL;
@@ -274,6 +267,13 @@ void osd_getinput(void)
    int x;
 
    oldb = b;
+
+   if (nes_input_ps_pressed())
+   {
+      printf("osd: voltando ao menu pelo botao PS\n");
+      main_quit();
+      return;
+   }
 
    if ((b & (INP_EXT_L1 | INP_EXT_R1 | INP_EXT_TRI)) ==
        (INP_EXT_L1 | INP_EXT_R1 | INP_EXT_TRI))
@@ -413,8 +413,9 @@ static int logprint(const char *string)
 
 void osd_memtrace(const char *tag)
 {
-   printf("osd: %-24s RAM livre %7u bytes\n", tag,
-          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+   printf("osd: %-24s RAM livre %7u bytes (maior bloco %7u)\n", tag,
+          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+          (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
    fflush(stdout);
 }
 

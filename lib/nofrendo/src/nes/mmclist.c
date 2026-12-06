@@ -53,6 +53,7 @@ extern mapintf_t map40_intf;
 extern mapintf_t map64_intf;
 extern mapintf_t map65_intf;
 extern mapintf_t map66_intf;
+extern mapintf_t map69_intf;
 extern mapintf_t map70_intf;
 extern mapintf_t map75_intf;
 extern mapintf_t map78_intf;
@@ -91,6 +92,7 @@ const mapintf_t *mappers[] =
    &map64_intf,
    &map65_intf,
    &map66_intf,
+   &map69_intf,
    &map70_intf,
    &map75_intf,
    &map78_intf,

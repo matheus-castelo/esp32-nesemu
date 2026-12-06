@@ -58,6 +58,10 @@ extern bitmap_t *bmp_createhw(uint8 *addr, int width, int height, int pitch);
 ** para manter line[0] alinhado a 32 bits). Alocar 2*overdraw em todas as
 ** linhas desperdica ~1,9 kB neste ESP32. */
 extern bitmap_t *bmp_create_padded(int width, int height, int left, int right);
+
+/* Versao que aloca o buffer em memoria DMA (MALLOC_CAP_DMA). */
+extern bitmap_t *bmp_create_padded_dma(int width, int height, int left, int right);
+
 extern void bmp_destroy(bitmap_t **bitmap);
 
 #endif /* _BITMAP_H_ */

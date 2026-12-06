@@ -34,7 +34,7 @@ def find_partition(csv_path, name="roms"):
         cols = [c.strip() for c in line.split(",")]
         if len(cols) >= 5 and cols[0] == name:
             return int(cols[3], 0), int(cols[4], 0)
-    raise SystemExit("erro: particao '%s' nao encontrada em %s" % (name, csv_path))
+    raise SystemExit(f"erro: particao '{name}' nao encontrada em {csv_path}")
 
 def find_esptool():
     """Procura o esptool.py no PlatformIO, no ESP-IDF, no PATH ou em ESPTOOL."""
@@ -42,7 +42,7 @@ def find_esptool():
     if env_path:
         if Path(env_path).is_file():
             return env_path
-        raise SystemExit("erro: ESPTOOL='%s' nao existe" % env_path)
+        raise SystemExit(f"erro: ESPTOOL='{env_path}' nao existe")
 
     candidates = []
 
@@ -53,7 +53,8 @@ def find_esptool():
     for core in core_dirs:
         if core:
             candidates.extend(
-                glob.glob(os.path.join(core, "packages", "tool-esptoolpy", "esptool.py"))
+                glob.glob(os.path.join(core, "packages", "tool-esptoolpy",
+                                       "esptool.py"))
             )
             candidates.extend(
                 glob.glob(os.path.join(core, "packages", "*esptool*", "esptool.py"))
@@ -79,7 +80,8 @@ def flash(bin_path, port=None, baud=460800, offset=None):
 
     if not bin_path.is_file():
         raise SystemExit(
-            "erro: '%s' nao existe -- rode antes: python3 tools/pack_roms.py roms/" % bin_path
+            f"erro: '{bin_path}' nao existe -- rode antes: "
+            "python3 tools/pack_roms.py roms/"
         )
 
     part_offset, part_size = find_partition(PARTITIONS)
@@ -89,8 +91,8 @@ def flash(bin_path, port=None, baud=460800, offset=None):
     size = bin_path.stat().st_size
     if size > part_size:
         raise SystemExit(
-            "erro: container com %d bytes nao cabe na particao '%s' (%d bytes)"
-            % (size, "roms", part_size)
+            f"erro: container com {size} bytes nao cabe na particao 'roms' "
+            f"({part_size} bytes)"
         )
 
     esptool = find_esptool()
@@ -110,8 +112,8 @@ def flash(bin_path, port=None, baud=460800, offset=None):
         str(bin_path),
     ]
 
-    print("==> gravando %s (%d bytes) na particao 'roms' @ %s%s"
-          % (bin_path.name, size, hex(offset), (" em " + port) if port else ""))
+    print(f"==> gravando {bin_path.name} ({size} bytes) na particao 'roms' "
+          f"@ {hex(offset)}{(' em ' + port) if port else ''}")
     sys.stdout.flush()
 
     return subprocess.call(cmd)
@@ -122,7 +124,10 @@ def main():
                     help="container gerado por pack_roms.py (default: build/roms.bin)")
     ap.add_argument("-p", "--port", default=os.environ.get("PORT"),
                     help="porta serial (default: $PORT ou deteccao automatica)")
-    ap.add_argument("-b", "--baud", type=int, default=460800, help="velocidade (default: 460800)")
+    ap.add_argument(
+        "-b", "--baud", type=int, default=460800,
+        help="velocidade (default: 460800)"
+    )
     ap.add_argument("--offset", type=lambda v: int(v, 0), default=None,
                     help="offset na flash (default: lido de partitions.csv)")
     args = ap.parse_args()

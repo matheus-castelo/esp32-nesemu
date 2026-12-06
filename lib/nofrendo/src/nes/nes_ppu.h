@@ -76,7 +76,7 @@ typedef void (*ppuvromswitch_t)(uint8 value);
 typedef struct ppu_s
 {
    /* big nasty memory chunks */
-   uint8 nametab[0x1000];
+   uint8 nametab[0x800];
    uint8 oam[256];
    uint8 palette[32];
    uint8 *page[16];

@@ -14,6 +14,9 @@
 #include "save_store.h"
 #include "sd_roms.h"
 
+/* Definido em nes_osd.c: verifica se o mapper NES tem driver no nofrendo. */
+extern "C" int nesemu_mapper_supported(int mapper);
+
 static sd_rom_entry_t s_roms[SD_ROMS_MAX];
 static int            s_count = 0;
 
@@ -149,7 +152,8 @@ static int parse_entry(File &f, const char *path, const char *file_name,
 
    if (has_ext_ci(file_name, ".nes"))
    {
-      if (got < 16 || 0 != memcmp(hdr, "NES\x1a", 4))
+      /* cppcheck-suppress identicalConditionAfterEarlyExit */
+      if (0 != memcmp(hdr, "NES\x1a", 4))
          return 0;
 
       out->system = ROMS_SYSTEM_NES;
@@ -157,6 +161,11 @@ static int parse_entry(File &f, const char *path, const char *file_name,
       out->flags  = (hdr[6] & 0x02u) ? ROMS_FLAG_BATTERY : 0;
       if (hdr[6] & 0x04u)
          out->flags |= ROMS_FLAG_TRAINER;
+
+      /* Nao lista mappers sem driver: importar um deles substituiria o jogo
+      ** ESP atual e so depois falharia no lançamento. */
+      if (!nesemu_mapper_supported(out->mapper))
+         return 0;
    }
    else if (has_ext_ci(file_name, ".gb") || has_ext_ci(file_name, ".gbc"))
    {

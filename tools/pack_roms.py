@@ -99,8 +99,8 @@ def parse_gb(data, path):
     Avisa se o MBC nao for suportado pelo Peanut-GB.
     """
     if len(data) < 0x150:
-        print("aviso: '%s' muito pequeno para ser um ROM GB/GBC (%d bytes)" %
-              (path, len(data)), file=sys.stderr)
+        print(f"aviso: '{path}' muito pequeno para ser um ROM GB/GBC ({len(data)} bytes)",
+              file=sys.stderr)
         return 0, 0, SYSTEM_GB, False
 
     nintendo_logo = bytes([
@@ -112,28 +112,25 @@ def parse_gb(data, path):
         0xDD, 0xDC, 0x99, 0x9F, 0xBB, 0xB9, 0x33, 0x3E,
     ])
     if data[0x104:0x134] != nintendo_logo:
-        print("aviso: '%s' nao tem o logo Nintendo valido" % path, file=sys.stderr)
+        print(f"aviso: '{path}' nao tem o logo Nintendo valido", file=sys.stderr)
 
     mbc_byte = data[0x147]
     cgb_flag = data[0x143]
 
-    if cgb_flag & 0x80:
-        system = SYSTEM_GBC
-    else:
-        system = SYSTEM_GB
+    system = SYSTEM_GBC if cgb_flag & 0x80 else SYSTEM_GB
 
     flags = FLAG_BATTERY if mbc_byte in (
         0x03, 0x06, 0x09, 0x0D, 0x0F, 0x10, 0x13, 0x1B, 0x1E, 0x22, 0xFF
     ) else 0
 
     if mbc_byte in GB_MBC_UNSUPPORTED:
-        print("aviso: '%s' usa %s (nao suportado pelo Peanut-GB), pulando" %
-              (path, GB_MBC_UNSUPPORTED[mbc_byte]), file=sys.stderr)
+        print(f"aviso: '{path}' usa {GB_MBC_UNSUPPORTED[mbc_byte]} "
+              "(nao suportado pelo Peanut-GB), pulando", file=sys.stderr)
         return mbc_byte, flags, system, False
 
     if mbc_byte not in GB_MBC_SUPPORTED:
-        print("aviso: '%s' usa MBC desconhecido 0x%02X, tentando assim mesmo" %
-              (path, mbc_byte), file=sys.stderr)
+        print(f"aviso: '{path}' usa MBC desconhecido 0x{mbc_byte:02X}, "
+              "tentando assim mesmo", file=sys.stderr)
 
     return mbc_byte, flags, system, True
 
@@ -160,7 +157,7 @@ def collect(args):
         elif os.path.isfile(path):
             files.append(path)
         else:
-            print("aviso: '%s' nao existe" % path, file=sys.stderr)
+            print(f"aviso: '{path}' nao existe", file=sys.stderr)
     return files
 
 SYSTEM_TAG = {SYSTEM_NES: "NES", SYSTEM_GB: "GB ", SYSTEM_GBC: "GBC"}
@@ -192,7 +189,7 @@ def main():
         if ext == ".nes":
             mapper, flags, system, ok = parse_ines(rom)
             if not ok:
-                print("erro: '%s' nao parece um ROM iNES (magic invalido)" % path,
+                print(f"erro: '{path}' nao parece um ROM iNES (magic invalido)",
                       file=sys.stderr)
                 return 1
         elif ext in (".gb", ".gbc"):
@@ -200,7 +197,7 @@ def main():
             if not ok:
                 continue
         else:
-            print("aviso: extensao desconhecida '%s', pulando" % path, file=sys.stderr)
+            print(f"aviso: extensao desconhecida '{path}', pulando", file=sys.stderr)
             continue
 
         while len(data) % ALIGN:
@@ -214,8 +211,10 @@ def main():
 
         if not args.quiet:
             battery_tag = "  (bateria)" if flags & FLAG_BATTERY else ""
-            print("  + [%s] %-28s %8d bytes  mapper/MBC 0x%02X%s" %
-                  (SYSTEM_TAG.get(system, "???"), name[:28], len(rom), mapper, battery_tag))
+            print(
+                f"  + [{SYSTEM_TAG.get(system, '???')}] {name[:28]:<28} "
+                f"{len(rom):8d} bytes  mapper/MBC 0x{mapper:02X}{battery_tag}"
+            )
 
     if not entries:
         print("erro: nenhum ROM valido para empacotar", file=sys.stderr)
@@ -235,8 +234,8 @@ def main():
     container = bytearray(header + index + data)
 
     if len(container) > args.max_size:
-        print("erro: container com %d bytes excede o limite de %d bytes"
-              % (len(container), args.max_size), file=sys.stderr)
+        print(f"erro: container com {len(container)} bytes excede o limite de "
+              f"{args.max_size} bytes", file=sys.stderr)
         return 1
 
     out_dir = os.path.dirname(os.path.abspath(args.output))
@@ -247,8 +246,8 @@ def main():
         fh.write(container)
 
     if not args.quiet:
-        print("%d ROM(s) -> %s (%d bytes de %d)" %
-              (len(entries), args.output, len(container), args.max_size))
+        print(f"{len(entries)} ROM(s) -> {args.output} "
+              f"({len(container)} bytes de {args.max_size})")
 
     return 0
 

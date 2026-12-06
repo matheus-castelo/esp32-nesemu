@@ -849,7 +849,9 @@ uint8_t __gb_read(struct gb_s *gb, uint16_t addr)
 				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
 			};
-			return gb->hram_io[addr - IO_ADDR] | ortab[addr - IO_ADDR];
+			/* ortab cobre 0xFF10..0xFF3F (48 entradas). Usar
+			 * addr - IO_ADDR aqui lia ate 16 bytes alem do fim. */
+			return gb->hram_io[addr - IO_ADDR] | ortab[addr - 0xFF10];
 #endif
 		}
 

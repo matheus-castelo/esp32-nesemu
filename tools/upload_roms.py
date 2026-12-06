@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """
 upload_roms.py -- hook do PlatformIO: empacota e grava os ROMs no upload.
 
@@ -16,10 +17,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-Import("env")
+Import("env")  # noqa: F821
 from SCons.Script import Exit
 
-PROJECT_DIR = Path(env.subst("$PROJECT_DIR"))
+PROJECT_DIR = Path(env.subst("$PROJECT_DIR"))  # noqa: F821
 ROMS_DIR = PROJECT_DIR / "roms"
 CONTAINER = PROJECT_DIR / "build" / "roms.bin"
 PACK = PROJECT_DIR / "tools" / "pack_roms.py"
@@ -38,11 +39,11 @@ def pack(source, target, env):
 
     rom_files = _rom_files()
     if not rom_files:
-        print("roms: nenhum .nes em %s -- particao 'roms' nao sera gravada" % ROMS_DIR)
+        print(f"roms: nenhum .nes em {ROMS_DIR} -- particao 'roms' nao sera gravada")
         return
 
     cmd = [sys.executable, str(PACK), str(ROMS_DIR), "-o", str(CONTAINER), "--quiet"]
-    print("roms: empacotando %d jogo(s)..." % len(rom_files))
+    print(f"roms: empacotando {len(rom_files)} jogo(s)...")
     rc = subprocess.call(cmd, cwd=str(PROJECT_DIR))
     if rc != 0:
         Exit(rc)
@@ -63,5 +64,5 @@ def flash(source, target, env):
     if rc != 0:
         Exit(rc)
 
-env.AddPreAction("upload", pack)
-env.AddPostAction("upload", flash)
+env.AddPreAction("upload", pack)  # noqa: F821
+env.AddPostAction("upload", flash)  # noqa: F821

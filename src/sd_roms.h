@@ -16,8 +16,8 @@ extern "C" {
 #endif
 
 #define SD_ROM_NAME_MAX  32
-#define SD_ROM_PATH_MAX  96
-#define SD_ROMS_MAX      16
+#define SD_ROM_PATH_MAX  80
+#define SD_ROMS_MAX      32
 
 typedef struct
 {

@@ -27,6 +27,22 @@
 #include <string.h>
 #include <noftypes.h>
 #include <bitmap.h>
+#include <esp_heap_caps.h>
+
+/* Internally, use malloc/free for regular buffers (ESP32 Arduino malloc
+** already uses internal SRAM). For DMA buffers, use heap_caps_malloc with
+** MALLOC_CAP_DMA. */
+static void *bmp_alloc(size_t size, bool dma)
+{
+   if (dma)
+      return heap_caps_malloc(size, MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+   return malloc(size);
+}
+
+static void bmp_free(void *ptr)
+{
+   free(ptr);
+}
 
 void bmp_clear(const bitmap_t *bitmap, uint8 color)
 {
@@ -44,7 +60,7 @@ static bitmap_t *_make_bitmap(uint8 *data_addr, bool hw, int width,
       return NULL;
 
    /* Make sure to add in space for line pointers */
-   bitmap = malloc(sizeof(bitmap_t) + (sizeof(uint8 *) * height));
+   bitmap = (bitmap_t *)bmp_alloc(sizeof(bitmap_t) + (sizeof(uint8 *) * height), false);
    if (NULL == bitmap)
       return NULL;
 
@@ -81,7 +97,7 @@ bitmap_t *bmp_create(int width, int height, int overdraw)
    int pitch;
 
    pitch = width + (overdraw * 2); /* left and right */
-   addr = malloc((pitch * height) + 3); /* add max 32-bit aligned adjustment */
+   addr = (uint8 *)bmp_alloc((size_t)pitch * height + 3, false);
    if (NULL == addr)
       return NULL;
 
@@ -92,6 +108,42 @@ bitmap_t *bmp_create(int width, int height, int overdraw)
 bitmap_t *bmp_createhw(uint8 *addr, int width, int height, int pitch)
 {
    return _make_bitmap(addr, true, width, height, pitch, 0); /* zero overdraw */
+}
+
+/* Versao que aloca o buffer em memoria DMA (nao consome heap principal).
+** Essencial no ESP32 sem PSRAM para deixar a heap livre para o emulador. */
+bitmap_t *bmp_create_padded_dma(int width, int height, int left, int right)
+{
+   bitmap_t *bitmap;
+   uint8 *addr;
+   int pitch;
+   int i;
+
+   if ((width <= 0) || (height <= 0) || (left < 0) || (right < 0))
+      return NULL;
+
+   pitch = width + right;
+   addr = (uint8 *)bmp_alloc((size_t) pitch * height + left + 3, true);
+   if (NULL == addr)
+      return NULL;
+
+   bitmap = (bitmap_t *)bmp_alloc(sizeof(bitmap_t) + (sizeof(uint8 *) * height), false);
+   if (NULL == bitmap)
+   {
+      bmp_free(addr);
+      return NULL;
+   }
+
+   bitmap->hardware = true; /* buffer gerenciado externamente (DMA) */
+   bitmap->width = width;
+   bitmap->height = height;
+   bitmap->data = addr;
+   bitmap->pitch = pitch;
+   bitmap->line[0] = addr + left;
+   for (i = 1; i < height; i++)
+      bitmap->line[i] = bitmap->line[i - 1] + pitch;
+
+   return bitmap;
 }
 
 /* Bitmap com padding assimetrico; ver comentario em bitmap.h. */
@@ -106,14 +158,14 @@ bitmap_t *bmp_create_padded(int width, int height, int left, int right)
       return NULL;
 
    pitch = width + right;
-   addr = malloc((size_t) pitch * height + left + 3);
+   addr = (uint8 *)bmp_alloc((size_t) pitch * height + left + 3, false);
    if (NULL == addr)
       return NULL;
 
-   bitmap = malloc(sizeof(bitmap_t) + (sizeof(uint8 *) * height));
+   bitmap = (bitmap_t *)bmp_alloc(sizeof(bitmap_t) + (sizeof(uint8 *) * height), false);
    if (NULL == bitmap)
    {
-      free(addr);
+      bmp_free(addr);
       return NULL;
    }
 
@@ -135,8 +187,8 @@ void bmp_destroy(bitmap_t **bitmap)
    if (*bitmap)
    {
       if ((*bitmap)->data && false == (*bitmap)->hardware)
-         free((*bitmap)->data);
-      free(*bitmap);
+         bmp_free((*bitmap)->data);
+      bmp_free(*bitmap);
       *bitmap = NULL;
    }
 }

@@ -67,6 +67,8 @@ void lcd_display_wait_idle(void);
 
 int lcd_display_pending(void);
 
+uint32_t lcd_display_frames(void);
+
 int      lcd_display_slots(void);
 int      lcd_display_dma(void);
 uint32_t lcd_display_stack_free(void);

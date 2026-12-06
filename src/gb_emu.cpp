@@ -24,6 +24,7 @@
 #undef LCD_HEIGHT
 
 extern "C" {
+#include "emu_arena.h"
 #include "lcd.h"
 #include "nes_input.h"
 #include "romstore.h"
@@ -190,6 +191,12 @@ static int gb_check_exit(uint16_t btn)
 {
    static int exit_count = 0;
 
+   if (nes_input_ps_pressed())
+   {
+      printf("[gb] voltando ao menu pelo botao PS\n");
+      return 1;
+   }
+
    if ((btn & INP_EXT_L1) && (btn & INP_EXT_R1) && (btn & INP_EXT_TRI))
    {
       exit_count++;
@@ -217,8 +224,7 @@ static struct gb_priv *gb_priv_alloc(void)
 
    memset(p, 0, sizeof(*p));
 
-   p->gb = (struct gb_s *)heap_caps_malloc(sizeof(struct gb_s),
-                                            MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+   p->gb = (struct gb_s *)emu_arena_alloc(sizeof(struct gb_s));
    if (NULL == p->gb)
    {
       free(p);
@@ -226,11 +232,9 @@ static struct gb_priv *gb_priv_alloc(void)
    }
    memset(p->gb, 0, sizeof(struct gb_s));
 
-   p->fb = (uint8_t *)heap_caps_malloc(FB_PIXELS,
-                                        MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+   p->fb = (uint8_t *)emu_arena_alloc(FB_PIXELS);
    if (NULL == p->fb)
    {
-      free(p->gb);
       free(p);
       return NULL;
    }
@@ -265,13 +269,15 @@ static void gb_priv_free(struct gb_priv *p)
 
    if (NULL != p->fb)
    {
-      free(p->fb);
+      if (!emu_arena_owns(p->fb))
+         free(p->fb);
       p->fb = NULL;
    }
 
    if (NULL != p->gb)
    {
-      free(p->gb);
+      if (!emu_arena_owns(p->gb))
+         free(p->gb);
       p->gb = NULL;
    }
 
@@ -504,9 +510,10 @@ extern "C" void gb_main(void)
          double elapsed = (double)(now_us - fps_t) / 1e6;
          double fps     = (double)fps_f / elapsed;
 
-         printf("[gb] frame=%u fps=%.1f heap=%u\n",
+         printf("[gb] frame=%u fps=%.1f heap=%u disp=%u\n",
                 frame, fps,
-                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                (unsigned)lcd_display_frames());
 
          fps_t = now_us;
          fps_f = 0;

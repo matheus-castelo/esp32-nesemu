@@ -30,12 +30,73 @@
 #include <vid_drv.h>
 #include <gui.h>
 #include <osd.h>
+#include <esp_heap_caps.h>
 
 /* hardware surface */
 static bitmap_t *screen = NULL;
 
 /* primary / backbuffer surfaces */
-static bitmap_t *primary_buffer = NULL; //, *back_buffer = NULL;
+bitmap_t *primary_buffer = NULL; //, *back_buffer = NULL;
+
+/* Estrutura do framebuffer em .bss - bitmap_t + 240 ponteiros de linha.
+** O vetor line[] e' flexivel (ZERO_LENGTH); sem armazenamento explicito os
+** 240 ponteiros (~960 bytes) sao escritos FORA do struct, sobre registered_heaps
+** e globais do PHY/BT, corrompendo o heap. Por isso usamos um wrapper. */
+#define FB_WIDTH  272
+#define FB_HEIGHT 240
+#define FB_PITCH  FB_WIDTH
+#define FB_PIXEL_SIZE  (FB_HEIGHT * FB_PITCH + 8)
+
+typedef struct
+{
+   bitmap_t bmp;
+   uint8_t *lines[FB_HEIGHT];
+} fb_bitmap_store_t;
+
+static fb_bitmap_store_t fb_store;
+static bitmap_t *const fb_bitmap = &fb_store.bmp;
+uint8_t *fb_pixel_data = NULL;
+
+/* Pool reservado no setup (main.cpp) */
+extern uint8_t *framebuffer_pool;
+
+/* Limpa as referencias ao framebuffer da arena (nao libera a arena) para
+** que o proximo jogo possa reaproveita-la. */
+void vid_reset_framebuffer(void)
+{
+   if (NULL != primary_buffer && primary_buffer != fb_bitmap)
+      bmp_destroy(&primary_buffer);
+
+   primary_buffer = NULL;
+   fb_pixel_data = NULL;
+}
+
+static int fb_init_static(void)
+{
+   if (NULL != fb_pixel_data)
+      return 0;  /* já alocado */
+
+   if (NULL == framebuffer_pool)
+   {
+      nes_log_printf("ERRO: pool do framebuffer nao reservado\n");
+      return -1;
+   }
+
+   fb_pixel_data = framebuffer_pool;
+
+   fb_bitmap->hardware = true;
+   fb_bitmap->width = 256;
+   fb_bitmap->height = 240;
+   fb_bitmap->pitch = FB_PITCH;
+   fb_bitmap->data = fb_pixel_data;
+   /* Escreve no armazenamento real do wrapper (alias do vetor flexivel line[]),
+   ** evitando o aviso de acesso fora dos limites do membro line[] vazio. */
+   fb_store.lines[0] = fb_pixel_data + 8;  /* padding esquerdo p/ overdraw da PPU */
+   for (int i = 1; i < FB_HEIGHT; i++)
+      fb_store.lines[i] = fb_store.lines[i - 1] + FB_PITCH;
+
+   return 0;
+}
 
 static viddriver_t *driver = NULL;
 
@@ -365,19 +426,22 @@ void vid_flush(void)
 /* emulated machine tells us which resolution it wants */
 int vid_setmode(int width, int height)
 {
-   if (NULL != primary_buffer)
+   (void)width;
+   (void)height;
+
+   /* Destrói framebuffer anterior APENAS se não for o estático */
+   if (NULL != primary_buffer && primary_buffer != fb_bitmap)
       bmp_destroy(&primary_buffer);
 //   if (NULL != back_buffer)
 //      bmp_destroy(&back_buffer);
 
-   /* A PPU do nofrendo desenha 33 tiles de 8 pixels por scanline (264
-   ** bytes, por causa do fine scroll) e pode desenhar sprites encostados na
-   ** borda direita. Sem o overdraw de 8 pixels esses writes passam do fim do
-   ** framebuffer na ultima linha e corrompem o heap (foi observado com MMC3
-   ** ao sair do jogo). O overdraw tambem serve de area de clip para o scroll. */
-   primary_buffer = bmp_create_padded(width, height, 8, 8);
-   if (NULL == primary_buffer)
+   /* Usa framebuffer alocado no vid_init (heap abundante após init) */
+   if (0 != fb_init_static())
+   {
+      nes_log_printf("ERRO: framebuffer indisponivel\n");
       return -1;
+   }
+   primary_buffer = fb_bitmap;
 
    /* Create our backbuffer */
 #if 0
@@ -434,6 +498,12 @@ int vid_init(int width, int height, viddriver_t *osd_driver)
                  osd_driver->name, width, height);
       return -1;
    }
+
+   if (0 != fb_init_static())
+   {
+      nes_log_printf("video initialization failed: framebuffer indisponivel\n");
+      return -1;
+   }
 	nes_log_printf("vid_init done\n");
 
    return 0;
@@ -444,8 +514,9 @@ void vid_shutdown(void)
    if (NULL == driver)
       return;
 
-   if (NULL != primary_buffer)
+   if (NULL != primary_buffer && primary_buffer != fb_bitmap)
       bmp_destroy(&primary_buffer);
+   // fb_bitmap é estático, não precisa de destroy
 #if 0
    if (NULL != back_buffer)
       bmp_destroy(&back_buffer);

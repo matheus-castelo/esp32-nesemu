@@ -168,10 +168,13 @@ static int internal_insert(const char *filename, system_t type)
 
       osd_memtrace("antes do nes_create");
 
+      rom_prepare(console.filename);
+
       console.machine.nes = nes_create();
       if (NULL == console.machine.nes)
       {
          nes_log_printf("Failed to create NES instance.\n");
+         rom_cancel_prepare();
          free(console.filename);
          console.filename = NULL;
          console.type = system_unknown;
@@ -185,6 +188,7 @@ static int internal_insert(const char *filename, system_t type)
          /* Sem esta limpeza a maquina NES (CPU, PPU, mapper e buffers)
          ** ficava alocada depois de um ROM invalido. */
          nes_destroy(&console.machine.nes);
+         rom_cancel_prepare();
          free(console.filename);
          console.filename = NULL;
          console.type = system_unknown;
@@ -199,6 +203,7 @@ static int internal_insert(const char *filename, system_t type)
       ** do buffer e corromperiam o heap. */
       if (vid_setmode(NES_SCREEN_WIDTH, NES_SCREEN_HEIGHT))
       {
+         nes_log_printf("ESP32: sem RAM contigua para o framebuffer NES.\n");
          nes_destroy(&console.machine.nes);
          free(console.filename);
          console.filename = NULL;

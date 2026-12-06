@@ -19,44 +19,50 @@ DualShock 4 via Bluetooth.
   mas não salvam, porque a RAM interna não comporta o núcleo CGB +
   framebuffer + 32 KB com Bluetooth ativo. O SD não resolve essa
   limitação de RAM.
-- As ROMs continuam na partição `roms` da flash (`mmap`); o SD é usado
-  para saves nesta versão, não para carregar ROMs.
+- O menu reúne os jogos da partição `roms` (`[ESP]`) e os arquivos
+  `.nes`/`.gb`/`.gbc` do cartão SD (`[SD]`). Jogos do SD são copiados para
+  a flash antes de executar, porque o emulador lê a ROM por `mmap`.
+  A varredura do SD só lista `.nes` cujo mapper tem driver no Nofrendo,
+  evitando importar um jogo que substituiria o atual e falharia depois.
 - Áudio I2S fica para uma fase posterior.
 
 ## Desempenho medido
 
-Com SPI a 40 MHz e vídeo 160x144 nativo:
+Com SPI a 40 MHz, `max_files=2`, cartão SD montado e Bluetooth Classic
+(com a memória do BLE devolvida ao heap):
 
-- GBC `cgb-acid2`: **55,7 FPS**, heap em jogo de 23.668 B.
-- GB `Pokémon Red`: **55,8 FPS**, heap em jogo de 23.684 B.
-- NES `Megaman III`: **25 FPS**, heap de 14.548 B após `vid_setmode`.
+- GBC `cgb-acid2`: **~45 FPS**, heap em jogo de ~16 kB.
+- NES `Megaman III`: **22 a 25 FPS**, heap em jogo de ~12 kB.
 
-O NES mantém o comportamento anterior; no GB/GBC o limite agora é o
-núcleo de emulação, não a transferência SPI.
+No NES o limite principal é a transferência SPI do quadro 256x240; no
+GB/GBC a tela 160x144 nativa reduz bastante essa banda. A regressão de
+hardware cobre as 24 entradas do menu (1 `[ESP]` + 23 no SD): todas
+iniciaram com Bluetooth ativo, incluindo jogos com save + CHR-RAM.
 
 ## Hardware
 
 Display ST7789 240x240 (SPI):
 
-| Sinal | GPIO                     |
-|-------|--------------------------|
-| MOSI  | 23                       |
-| SCLK  | 18                       |
-| CS    | GND (usa-se `TFT_CS=-1`) |
-| DC    | 2                        |
-| RST   | 4                        |
-| BL    | 5                        |
+| Pino display | GPIO                     |
+|--------------|--------------------------|
+| GND          | GND                      |
+| VCC          | 3V3                      |
+| SCK          | 18                       |
+| SDA          | 23                       |
+| RES          | 4                        |
+| DC           | 2                        |
+| BLK          | 5                        |
 
 O pino CS do display não é controlado por GPIO. Por isso, o cartão SD
 usa um barramento **HSPI separado** do display (VSPI), nunca os pinos
-23/18/2/4/5:
+23/18/2/4/5.
 
 | Sinal | GPIO     |
 |-------|----------|
 | SCLK  | 21 (D21) |
 | MOSI  | 22 (D22) |
 | MISO  | 19 (D19) |
-| CS    | 17 (Tx2) |
+| CS    | 27 (D27) |
 
 Os pinos 1/3 (Tx0/Rx0) não são usados porque pertencem à UART0 do USB, a
 mesma usada para gravar e para o monitor serial. O GPIO16 (Rx2) fica
@@ -74,11 +80,11 @@ O cartão deve estar formatado em **FAT32**; a biblioteca `SD` do core
 Arduino-ESP32 2.0.x não monta exFAT/SDXC. Cartões de 8 a 32 GB em FAT32
 são a opção mais compatível.
 
-Nesta montagem o módulo é alimentado pelo **trilho de 3,3 V** e o pino
-`5` fica sem ligar. Isso funciona bem em módulos 3,3 V nativos ou que
-aceitam 3,3 V na entrada. Se o módulo tiver regulador e exigir 5 V, a
-alternativa é alimentar pelo **5 V/VIN** e deixar o pino `3.3` como
-saída, sem ligar os dois ao mesmo tempo. Antes de conectar os sinais,
+Nesta montagem o módulo é alimentado pelo **5 V/VIN** e o pino `3.3`
+fica sem ligar. Use essa opção quando o módulo tiver regulador e/ou
+conversor de nível. Módulos 3,3 V nativos podem ser alimentados pelo
+trilho de 3,3 V, mas nunca ligue 3,3 V e 5 V ao mesmo tempo. Antes de
+conectar os sinais,
 confirme com um multímetro que MISO/MOSI/SCK/CS ficam em ~3,3 V; se
 ficarem em 5 V, use um conversor de nível. Os dois pinos GND do módulo
 são equivalentes: basta um GND comum com o ESP32.
@@ -86,8 +92,11 @@ são equivalentes: basta um GND comum com o ESP32.
 Controle DualShock 4 (Bluetooth):
 
 - D-pad: direcional.
-- Cross: A; Circle/Quadrado: B.
+- Cross: A; Circle/Quadrado: B durante o jogo.
 - Options: Start; Share: Select.
+- No menu, Cross ou Circle abre o jogo selecionado; Quadrado pede a
+  exclusão de jogos `[ESP]`.
+- PS: volta ao menu de jogos a partir de qualquer NES/GB/GBC.
 - L1 + R1 + Triângulo (mantidos por 30 frames): volta ao menu.
 
 ## ROMs e partições
@@ -105,16 +114,14 @@ O container aceita `.nes`, `.gb` e `.gbc`. O menu mostra `[GB]` e
 
 ## Menu, flash e cartão SD
 
-O menu separa claramente a origem dos jogos:
+O menu mostra uma lista única com todos os jogos disponíveis:
 
-- `Jogos na flash do ESP32`: lista o container da partição `roms`. Cada
-  linha termina com `[ESP32]`.
-- `Jogos no cartão SD`: lista os arquivos `.nes`/`.gb`/`.gbc`
-  encontrados em `/roms` (ou na raiz do cartão). Cada linha termina com
-  `[SD]`.
+- jogos do container da partição `roms` terminam com `[ESP]`;
+- arquivos `.nes`/`.gb`/`.gbc` encontrados em `/roms` (ou na raiz do
+  cartão) terminam com `[SD]`.
 
-Use **L1/R1** no controle (ou a tecla `d` na serial) para alternar a
-fonte. A linha de status mostra:
+As duas origens aparecem juntas, sem seções separadas. A linha de status
+mostra:
 
 - `Modulo SD OK, sem cartao` em amarelo quando o módulo está conectado e
   alimentado, mas ainda não há cartão;
@@ -125,20 +132,31 @@ fonte. A linha de status mostra:
 O cartão e o módulo são verificados automaticamente a cada 2 segundos.
 Se você ligar a placa sem o cartão e inseri-lo depois, não precisa
 apertar nada: a tela atualiza sozinha assim que o SD for reconhecido. A
-tecla `s` na serial apenas força uma verificação imediata.
+tecla `d` na serial relê a lista do cartão; a tecla `s` força uma
+verificação imediata do backend.
 
 Escolher um jogo da lista `[SD]` **copia o arquivo para a flash** antes
 de executar, porque o emulador precisa ler a ROM em alta velocidade e
 este ESP32 não tem PSRAM. Uma tela de loading mostra o progresso e o
 tempo/velocidade reais aparecem no log serial (`[import] ... kB/s`). A
 importação substitui o container atual da flash por um container de um
-único jogo; o arquivo original continua no cartão. Para voltar a ter
-vários jogos na flash, regrave o container pelo PC
-(`tools/pack_roms.py` + `tools/flash_roms.sh`).
+único jogo; o arquivo original continua no cartão. Se a importação
+falhar depois de apagar a flash, o jogo anterior é restaurado a partir
+de um backup temporário no SD. Para voltar a ter vários jogos na flash,
+regrave o container pelo PC (`tools/pack_roms.py` +
+`tools/flash_roms.sh`).
+
+Para excluir um jogo da memória do ESP32, selecione uma entrada `[ESP]`
+e aperte **Quadrado**. A tela pergunta
+`Voce deixa excluir esse jogo do ESP32?` e só apaga depois da confirmação
+com Cross (ou `x` na serial). Entradas `[SD]` nunca são apagadas: o
+firmware mostra `Exclusao bloqueada` e mantém o arquivo original no
+cartão. A exclusão usa o SD como área temporária para montar o container
+restante antes de apagar a flash; sem cartão, ela não é iniciada.
 
 A pasta `copy/` na raiz do projeto (ignorada pelo Git) contém os ROMs
-atuais para copiar ao cartão. Coloque os arquivos em `/roms` ou na raiz;
-o cartão deve estar em FAT32.
+atuais já descompactados para copiar ao cartão. Coloque os arquivos em
+`/roms` ou na raiz; o cartão deve estar em FAT32.
 
 ## Compilação e gravação
 
@@ -179,8 +197,13 @@ A porta serial padrão é `/dev/ttyUSB0` (ajuste `upload_port` no
   abrir o jogo uma vez ou copie os arquivos `/s<hash>.sav` manualmente
   para `/saves` no cartão.
 - A montagem do SD consome alguns KB de heap; os números de FPS/heap da
-  seção de desempenho foram medidos sem cartão. Meça novamente na placa
-  com o SD conectado.
+  seção de desempenho foram medidos com o cartão montado e o Bluetooth
+  ativo.
+- Os buffers grandes (framebuffer NES, VRAM/SRAM e estruturas do Game
+  Boy) saem de uma arena única reservada antes do Bluetooth. Isso evita a
+  fragmentação que impedia a VRAM de 8 kB (CHR-RAM) e a `struct gb_s`
+  (~50 kB) de alocarem. A memória do modo BLE é devolvida ao heap antes
+  de iniciar o controlador Classic.
 - NES: SRAM de bateria é carregada ao abrir o jogo, salva a cada 2
   minutos e ao sair.
 - GB/GBC: cart RAM é carregada ao abrir, salva a cada 2 minutos se o

@@ -12,6 +12,8 @@ extern "C" {
 #endif
 
 #define INP_SELECT     0x0001
+#define INP_SQUARE     0x0002
+#define INP_CIRCLE     0x0004
 #define INP_START      0x0008
 #define INP_UP         0x0010
 #define INP_RIGHT      0x0020
@@ -29,6 +31,8 @@ extern "C" {
 void nes_input_init(void);
 
 int nes_input_connected(void);
+
+int nes_input_ps_pressed(void);
 
 uint16_t nes_input_poll(void);
 

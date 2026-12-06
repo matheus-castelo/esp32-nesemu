@@ -189,10 +189,12 @@ void ppu_mirrorhipages(void)
 
 void ppu_mirror(int nt1, int nt2, int nt3, int nt4)
 {
-   ppu.page[8] = ppu.nametab + (nt1 << 10) - 0x2000;
-   ppu.page[9] = ppu.nametab + (nt2 << 10) - 0x2400;
-   ppu.page[10] = ppu.nametab + (nt3 << 10) - 0x2800;
-   ppu.page[11] = ppu.nametab + (nt4 << 10) - 0x2C00;
+   /* A RAM de nametable do NES tem apenas 2 kB; os quatro enderecos logicos
+   ** sao mapeados nas duas bancos fisicas. */
+   ppu.page[8] = ppu.nametab + ((nt1 & 1) << 10) - 0x2000;
+   ppu.page[9] = ppu.nametab + ((nt2 & 1) << 10) - 0x2400;
+   ppu.page[10] = ppu.nametab + ((nt3 & 1) << 10) - 0x2800;
+   ppu.page[11] = ppu.nametab + ((nt4 & 1) << 10) - 0x2C00;
    ppu.page[12] = ppu.page[8] - 0x1000;
    ppu.page[13] = ppu.page[9] - 0x1000;
    ppu.page[14] = ppu.page[10] - 0x1000;
@@ -493,10 +495,21 @@ void ppu_write(uint32 address, uint8 value)
          {
             uint32 addr = ppu.vaddr;
 
-            if (false == ppu.vram_present && addr >= 0x3000)
-               ppu.vaddr -= 0x1000;
+            /* Sem CHR-RAM, as paginas $0000-$1FFF apontam para a
+             * CHR-ROM, que aqui e' a flash mapeada em modo somente
+             * leitura. O hardware ignora essas escritas; gravar nelas
+             * provoca crash (StoreProhibited) na flash. */
+            if (false == ppu.vram_present && addr < 0x2000)
+            {
+               /* escrita ignorada */
+            }
+            else
+            {
+               if (false == ppu.vram_present && addr >= 0x3000)
+                  ppu.vaddr -= 0x1000;
 
-            PPU_MEM(addr) = value;
+               PPU_MEM(addr) = value;
+            }
          }
       }
       else

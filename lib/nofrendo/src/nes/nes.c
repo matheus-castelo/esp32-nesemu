@@ -471,8 +471,8 @@ int nes_insertcart(const char *filename, nes_t *machine)
    if (NULL == machine->rominfo)
       goto _fail;
 
-   /* map cart's SRAM to CPU $6000-$7FFF */
-   if (machine->rominfo->sram)
+   /* map cart's SRAM to CPU $6000-$7FFF only when battery-backed */
+   if (machine->rominfo->sram && (machine->rominfo->flags & ROM_FLAG_BATTERY))
    {
       machine->cpu->mem_page[6] = machine->rominfo->sram;
       machine->cpu->mem_page[7] = machine->rominfo->sram + 0x1000;

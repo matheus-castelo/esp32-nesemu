@@ -3,8 +3,7 @@
 **
 ** Navegacao: D-pad do DS4 (com repeticao) ou teclas de seta na serial.
 ** Selecao : X (Cross) do DS4 ou digito 1..9 na serial.
-** Fonte   : L1/R1 do DS4 ou tecla 'd' na serial alterna entre a flash do
-**           ESP32 ([ESP32]) e o cartao SD ([SD]).
+** Lista   : jogos da flash ([ESP]) e do cartao SD ([SD]) no mesmo menu.
 **
 ** Um jogo do cartao SD nao roda direto dele: ao selecionar, ele e' copiado
 ** para a particao "roms" da flash (com tela de loading) e entao executado.
@@ -19,6 +18,7 @@
 #include "loading.h"
 #include "menu.h"
 #include "nes_input.h"
+#include "rom_delete.h"
 #include "rom_import.h"
 #include "romstore.h"
 #include "save_store.h"
@@ -46,6 +46,31 @@ static void menu_color_test(void)
       printf("menu: teste de cor %s\n", names[i]);
       lcd_clear(colors[i]);
       delay(700);
+   }
+}
+
+static void menu_print_list(int flash_count, int sd_count, int sel)
+{
+   int i;
+
+   printf("menu: lista (%d ESP + %d SD), selecionado %d\n",
+          flash_count, sd_count, sel);
+
+   for (i = 0; i < flash_count; i++)
+   {
+      const roms_entry_t *e = romstore_get(i);
+
+      if (NULL != e)
+         printf("menu: %3d [ESP] %s (mapper %u)\n", i, e->name, e->mapper);
+   }
+
+   for (i = 0; i < sd_count; i++)
+   {
+      const sd_rom_entry_t *e = sd_roms_get(i);
+
+      if (NULL != e)
+         printf("menu: %3d [SD]  %s (mapper %u)\n", flash_count + i,
+                e->name, e->mapper);
    }
 }
 
@@ -84,6 +109,7 @@ static void menu_serial_debug(int c, int *redraw)
       case 'f':
       case 'F':
          printf("menu: relendo o container da flash...\n");
+         romstore_free();
          romstore_init();
          *redraw = 1;
          break;
@@ -161,9 +187,8 @@ static void menu_draw_sd_status(void)
    }
 }
 
-static void menu_draw(int sel, int source)
+static void menu_draw(int sel, int flash_count, int count)
 {
-   int count = (source == 0) ? romstore_count() : sd_roms_count();
    int first = 0;
    int i;
 
@@ -175,14 +200,8 @@ static void menu_draw(int sel, int source)
 
    {
       char line[48];
-      if (source == 0)
-         snprintf(line, sizeof(line), "Jogos na flash do ESP32 (%d)", count);
-      else
-         snprintf(line, sizeof(line), "Jogos no cartao SD (%d)", count);
-
-      lcd_text_center(28, line,
-                      (source == 0) ? LCD_COLOR_YELLOW : LCD_COLOR_CYAN,
-                      LCD_COLOR_BLACK);
+      snprintf(line, sizeof(line), "Jogos disponiveis (%d)", count);
+      lcd_text_center(28, line, LCD_COLOR_YELLOW, LCD_COLOR_BLACK);
    }
 
    menu_draw_sd_status();
@@ -200,14 +219,7 @@ static void menu_draw(int sel, int source)
 
    if (count <= 0)
    {
-      if (source == 0)
-      {
-         lcd_text_center(100, "Nenhum jogo na flash.", LCD_COLOR_RED,
-                         LCD_COLOR_BLACK);
-         lcd_text_center(116, "Pressione d para ver o cartao SD.",
-                         LCD_COLOR_WHITE, LCD_COLOR_BLACK);
-      }
-      else if (!save_store_sd_info(NULL, NULL))
+      if (!save_store_sd_info(NULL, NULL))
       {
          int hint = save_store_sd_module_hint();
 
@@ -220,9 +232,9 @@ static void menu_draw(int sel, int source)
          }
          else
          {
-            lcd_text_center(100, "Cartao SD ausente.", LCD_COLOR_RED,
-                            LCD_COLOR_BLACK);
-            lcd_text_center(116, "Conecte o modulo e pressione d.",
+            lcd_text_center(100, "Sem jogos na flash nem no SD.",
+                            LCD_COLOR_RED, LCD_COLOR_BLACK);
+            lcd_text_center(116, "Insira o cartao ou grave ROMs.",
                             LCD_COLOR_WHITE, LCD_COLOR_BLACK);
          }
       }
@@ -236,7 +248,6 @@ static void menu_draw(int sel, int source)
    }
    else
    {
-
       if (sel >= MENU_MAX_VISIBLE)
          first = sel - MENU_MAX_VISIBLE + 1;
 
@@ -245,58 +256,67 @@ static void menu_draw(int sel, int source)
          int idx = first + i;
          char line[64];
          char suffix[8];
+         const char *name = NULL;
+         const char *origin;
+         uint16_t mapper = 0;
+         uint8_t system = ROMS_SYSTEM_NES;
+         uint16_t color;
+         int is_flash;
 
          if (idx >= count)
             break;
 
-         if (source == 0)
+         is_flash = (idx < flash_count) ? 1 : 0;
+
+         if (is_flash)
          {
             const roms_entry_t *e = romstore_get(idx);
 
             if (NULL == e)
                continue;
 
-            if (e->system == ROMS_SYSTEM_GB)
-               snprintf(suffix, sizeof(suffix), "[GB]");
-            else if (e->system == ROMS_SYSTEM_GBC)
-               snprintf(suffix, sizeof(suffix), "[GBC]");
-            else
-               snprintf(suffix, sizeof(suffix), "m%03u", (unsigned)e->mapper);
-
-            snprintf(line, sizeof(line), "%c %-21s %-5s [ESP32]",
-                     (idx == sel) ? '>' : ' ', e->name, suffix);
+            name = e->name;
+            system = e->system;
+            mapper = e->mapper;
+            origin = "ESP";
+            color = LCD_COLOR_GRAY;
          }
          else
          {
-            const sd_rom_entry_t *e = sd_roms_get(idx);
+            const sd_rom_entry_t *e = sd_roms_get(idx - flash_count);
 
             if (NULL == e)
                continue;
 
-            if (e->system == ROMS_SYSTEM_GB)
-               snprintf(suffix, sizeof(suffix), "[GB]");
-            else if (e->system == ROMS_SYSTEM_GBC)
-               snprintf(suffix, sizeof(suffix), "[GBC]");
-            else
-               snprintf(suffix, sizeof(suffix), "m%03u", (unsigned)e->mapper);
-
-            snprintf(line, sizeof(line), "%c %-21s %-5s [SD]",
-                     (idx == sel) ? '>' : ' ', e->name, suffix);
+            name = e->name;
+            system = e->system;
+            mapper = e->mapper;
+            origin = "SD";
+            color = LCD_COLOR_CYAN;
          }
+
+         if (system == ROMS_SYSTEM_GB)
+            snprintf(suffix, sizeof(suffix), "[GB]");
+         else if (system == ROMS_SYSTEM_GBC)
+            snprintf(suffix, sizeof(suffix), "[GBC]");
+         else
+            snprintf(suffix, sizeof(suffix), "m%03u", (unsigned)mapper);
+
+         snprintf(line, sizeof(line), "%c %-21s %-5s [%s]",
+                  (idx == sel) ? '>' : ' ', name, suffix, origin);
 
          if (idx == sel)
             lcd_fill_rect(4, MENU_LIST_Y + i * MENU_LINE_H - 2,
                           LCD_WIDTH - 8, MENU_LINE_H, LCD_COLOR_DARK);
 
          lcd_text(10, MENU_LIST_Y + i * MENU_LINE_H, line,
-                  (idx == sel) ? LCD_COLOR_YELLOW :
-                  ((source == 0) ? LCD_COLOR_GRAY : LCD_COLOR_CYAN),
+                  (idx == sel) ? LCD_COLOR_YELLOW : color,
                   (idx == sel) ? LCD_COLOR_DARK : LCD_COLOR_BLACK);
       }
    }
 
    lcd_draw_rect(0, LCD_HEIGHT - 26, LCD_WIDTH, 26, LCD_COLOR_GRAY);
-   lcd_text(4, LCD_HEIGHT - 22, "X=escolher  L1/R1=fonte",
+   lcd_text(4, LCD_HEIGHT - 22, "X=abrir  Quadrado=excluir [ESP]",
             LCD_COLOR_WHITE, LCD_COLOR_BLACK);
 
    if (!nes_input_connected())
@@ -306,47 +326,96 @@ static void menu_draw(int sel, int source)
       lcd_text_center(LCD_HEIGHT - 12, "PS4 conectado",
                       LCD_COLOR_GREEN, LCD_COLOR_BLACK);
 
-   if (source == 1 && count > 0)
+   if (count > 0 && sel >= flash_count)
       lcd_text_center(206, "X importa e substitui a flash",
                       LCD_COLOR_ORANGE, LCD_COLOR_BLACK);
+}
+
+static int menu_confirm_delete(const char *name)
+{
+   printf("menu: confirmacao de exclusao para '%s'\n",
+          (NULL != name) ? name : "?");
+   lcd_clear(LCD_COLOR_BLACK);
+
+   lcd_set_font(2);
+   lcd_text_center(36, "Excluir jogo?", LCD_COLOR_YELLOW, LCD_COLOR_BLACK);
+   lcd_set_font(1);
+
+   lcd_text_center(82, "Voce deixa excluir esse jogo do ESP32?",
+                   LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+   lcd_text_center(104, (NULL != name) ? name : "",
+                   LCD_COLOR_CYAN, LCD_COLOR_BLACK);
+   lcd_text_center(160, "X/Quadrado = Sim   O = Nao",
+                   LCD_COLOR_GREEN, LCD_COLOR_BLACK);
+
+   for (;;)
+   {
+      nes_input_poll();
+
+      if (nes_input_menu_pressed(INP_A) ||
+          nes_input_menu_pressed(INP_SQUARE))
+         return 1;
+
+      if (nes_input_menu_pressed(INP_B) || nes_input_ps_pressed())
+         return 0;
+
+      if (Serial.available())
+      {
+         int c = Serial.read();
+
+         if (('x' == c) || ('X' == c))
+            return 1;
+
+         if (('o' == c) || ('O' == c) || ('q' == c) || ('Q' == c))
+            return 0;
+      }
+
+      delay(10);
+   }
+}
+
+static void menu_sd_delete_blocked(const char *name)
+{
+   lcd_clear(LCD_COLOR_BLACK);
+
+   lcd_set_font(2);
+   lcd_text_center(40, "Exclusao bloqueada", LCD_COLOR_RED, LCD_COLOR_BLACK);
+   lcd_set_font(1);
+
+   lcd_text_center(82, (NULL != name) ? name : "",
+                   LCD_COLOR_CYAN, LCD_COLOR_BLACK);
+   lcd_text_center(112, "Jogos do cartao SD nao podem ser excluidos.",
+                   LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+   lcd_text_center(132, "Somente jogos [ESP] podem ser excluidos.",
+                   LCD_COLOR_GRAY, LCD_COLOR_BLACK);
+
+   delay(2200);
 }
 
 int menu_run(void)
 {
    int sel = 0;
-   int source = 0;
-   int count = romstore_count();
+   int flash_count = romstore_count();
+   int sd_count = sd_roms_scan();
+   int count = flash_count + sd_count;
    int redraw = 1;
    int last_hint = save_store_sd_module_hint();
    uint32_t next_sd_poll = millis() + 2000;
 
+   lcd_display_start();
    lcd_display_wait_idle();
 
-   printf("menu: teclas seriais: 1-9=jogo d=fonte s=SD r=rotacao b=backlight c=cores t=teste f=flash\n");
+   printf("menu: teclas seriais: 1-9=jogo e=excluir d=reler SD s=SD r=rotacao b=backlight c=cores t=teste f=flash\n");
 
-   menu_draw(sel, source);
+   menu_draw(sel, flash_count, count);
 
    for (;;)
    {
-
       uint16_t buttons = nes_input_poll();
       int move;
       int choose = 0;
-      int toggle_source = 0;
-
-      if (nes_input_menu_pressed(INP_EXT_L1) ||
-          nes_input_menu_pressed(INP_EXT_R1))
-         toggle_source = 1;
-
-      if (toggle_source)
-      {
-         source = (source == 0) ? 1 : 0;
-         sel = 0;
-         count = (source == 0) ? romstore_count() : sd_roms_scan();
-         redraw = 1;
-         printf("menu: fonte -> %s (%d jogo(s))\n",
-                (source == 0) ? "flash ESP32" : "cartao SD", count);
-      }
+      int delete_req = 0;
+      int rescan_sd = 0;
 
       move = nes_input_menu_move(buttons);
       if (0 != move && count > 0)
@@ -359,8 +428,16 @@ int menu_run(void)
          redraw = 1;
       }
 
-      if (nes_input_menu_pressed(INP_A))
+      if (nes_input_menu_pressed(INP_A) ||
+          nes_input_menu_pressed(INP_CIRCLE))
          choose = 1;
+
+      if (nes_input_menu_pressed(INP_SQUARE))
+      {
+         printf("menu: quadrado -> exclusao (sel=%d flash=%d)\n",
+                sel, flash_count);
+         delete_req = 1;
+      }
 
       if (Serial.available())
       {
@@ -368,12 +445,38 @@ int menu_run(void)
 
          if (('d' == c) || ('D' == c))
          {
-            source = (source == 0) ? 1 : 0;
-            sel = 0;
-            count = (source == 0) ? romstore_count() : sd_roms_scan();
-            redraw = 1;
-            printf("menu: fonte -> %s (%d jogo(s))\n",
-                   (source == 0) ? "flash ESP32" : "cartao SD", count);
+            rescan_sd = 1;
+         }
+         else if (('e' == c) || ('E' == c))
+         {
+            printf("menu: e -> exclusao (sel=%d flash=%d)\n", sel, flash_count);
+            delete_req = 1;
+         }
+         else if (('l' == c) || ('L' == c))
+         {
+            menu_print_list(flash_count, sd_count, sel);
+         }
+         else if (('p' == c) || ('P' == c))
+         {
+            choose = 1;
+         }
+         else if (('+' == c) || ('=' == c))
+         {
+            if (count > 0)
+            {
+               sel = (sel + 1) % count;
+               redraw = 1;
+               printf("menu: selecionado %d\n", sel);
+            }
+         }
+         else if (('-' == c) || ('_' == c))
+         {
+            if (count > 0)
+            {
+               sel = (sel + count - 1) % count;
+               redraw = 1;
+               printf("menu: selecionado %d\n", sel);
+            }
          }
          else if (('s' == c) || ('S' == c))
          {
@@ -381,9 +484,7 @@ int menu_run(void)
             printf("menu: reavaliando o cartao SD...\n");
             save_store_rescan();
             printf("menu: backend ativo: %s\n", save_store_backend_name());
-            if (source == 1)
-               count = sd_roms_scan();
-            redraw = 1;
+            rescan_sd = 1;
          }
          else if ((c >= '1') && (c <= '9'))
          {
@@ -397,9 +498,63 @@ int menu_run(void)
          else
          {
             menu_serial_debug(c, &redraw);
-            if (source == 0)
-               count = romstore_count();
+            flash_count = romstore_count();
+            count = flash_count + sd_count;
+            if (count <= 0)
+               sel = 0;
+            else if (sel >= count)
+               sel = count - 1;
          }
+      }
+
+      if (rescan_sd)
+      {
+         sd_count = sd_roms_scan();
+         flash_count = romstore_count();
+         count = flash_count + sd_count;
+         if (count <= 0)
+            sel = 0;
+         else if (sel >= count)
+            sel = count - 1;
+         redraw = 1;
+         printf("menu: lista -> %d ESP + %d SD\n", flash_count, sd_count);
+      }
+
+      if (delete_req)
+      {
+         if (count > 0)
+         {
+            if (sel < flash_count)
+            {
+               const roms_entry_t *e = romstore_get(sel);
+
+               if (NULL != e && menu_confirm_delete(e->name))
+               {
+                  int r = rom_delete_entry(sel);
+
+                  printf("menu: exclusao retornou %d\n", r);
+                  flash_count = romstore_count();
+                  sd_count = sd_roms_scan();
+                  count = flash_count + sd_count;
+                  if (count <= 0)
+                     sel = 0;
+                  else if (sel >= count)
+                     sel = count - 1;
+               }
+
+               redraw = 1;
+            }
+            else
+            {
+               const sd_rom_entry_t *e = sd_roms_get(sel - flash_count);
+
+               menu_sd_delete_blocked((NULL != e) ? e->name : NULL);
+               redraw = 1;
+            }
+         }
+
+         delete_req = 0;
+         choose = 0;
       }
 
       if (choose)
@@ -408,7 +563,7 @@ int menu_run(void)
          {
             choose = 0;
          }
-         else if (source == 0)
+         else if (sel < flash_count)
          {
             const roms_entry_t *e = romstore_get(sel);
 
@@ -420,7 +575,7 @@ int menu_run(void)
          }
          else
          {
-            const sd_rom_entry_t *e = sd_roms_get(sel);
+            const sd_rom_entry_t *e = sd_roms_get(sel - flash_count);
 
             if (NULL != e)
             {
@@ -436,8 +591,13 @@ int menu_run(void)
                }
 
                printf("menu: importacao falhou (%d)\n", r);
-               sel = 0;
-               count = sd_roms_scan();
+               flash_count = romstore_count();
+               sd_count = sd_roms_scan();
+               count = flash_count + sd_count;
+               if (count <= 0)
+                  sel = 0;
+               else if (sel >= count)
+                  sel = count - 1;
                redraw = 1;
             }
          }
@@ -455,12 +615,13 @@ int menu_run(void)
             if (SAVE_STORE_OK == save_store_poll_sd())
             {
                printf("menu: cartao SD reconhecido automaticamente\n");
-
-               if (source == 1)
-               {
+               sd_count = sd_roms_scan();
+               flash_count = romstore_count();
+               count = flash_count + sd_count;
+               if (count <= 0)
                   sel = 0;
-                  count = sd_roms_scan();
-               }
+               else if (sel >= count)
+                  sel = count - 1;
                redraw = 1;
             }
             else
@@ -478,7 +639,7 @@ int menu_run(void)
 
       if (redraw)
       {
-         menu_draw(sel, source);
+         menu_draw(sel, flash_count, count);
          redraw = 0;
       }
 

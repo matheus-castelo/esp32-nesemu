@@ -38,7 +38,7 @@ static uint8_t s_rotation = 0;
 static int     s_backlight = 1;
 
 #ifndef LCD_CHUNK_ROWS
-#define LCD_CHUNK_ROWS   8
+#define LCD_CHUNK_ROWS   2
 #endif
 
 #ifndef LCD_SLOTS
@@ -48,7 +48,7 @@ static int     s_backlight = 1;
 #define LCD_SLOT_BYTES   ((size_t)LCD_CHUNK_ROWS * LCD_WIDTH * sizeof(uint16_t))
 
 #ifndef LCD_USE_DMA
-#define LCD_USE_DMA       0
+#define LCD_USE_DMA       1
 #endif
 
 #ifndef LCD_QUEUE_TIMEOUT_MS
@@ -68,7 +68,7 @@ static int     s_backlight = 1;
 #endif
 
 #ifndef LCD_DISPLAY_STACK
-#define LCD_DISPLAY_STACK 3072
+#define LCD_DISPLAY_STACK 4096
 #endif
 
 typedef struct
@@ -90,6 +90,7 @@ static QueueHandle_t   s_q_ready = NULL;
 static QueueHandle_t   s_q_free  = NULL;
 
 static volatile int    s_pending = 0;
+static volatile uint32_t s_frames_done = 0;
 static portMUX_TYPE    s_pending_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static int             s_dma = 0;
@@ -159,6 +160,9 @@ static void display_task(void *arg)
 
       pending_add(-1);
 
+      if (chunk.last)
+         s_frames_done++;
+
       slot = chunk.slot;
       xQueueSend(s_q_free, &slot, portMAX_DELAY);
    }
@@ -191,6 +195,7 @@ void lcd_display_start(void)
    s_slots = 0;
    s_slots_ready = 0;
    s_pending = 0;
+   s_frames_done = 0;
 
    if (pdPASS != xTaskCreatePinnedToCore(&display_task, "disp", LCD_DISPLAY_STACK, NULL,
                                         LCD_DISPLAY_PRIO, &s_task,
@@ -240,6 +245,7 @@ void lcd_display_stop(void)
    s_slots = 0;
    s_slots_ready = 0;
    s_pending = 0;
+   s_frames_done = 0;
 }
 
 void lcd_display_wait_idle(void)
@@ -270,6 +276,11 @@ int lcd_display_pending(void)
    portEXIT_CRITICAL(&s_pending_mux);
 
    return pending;
+}
+
+uint32_t lcd_display_frames(void)
+{
+   return s_frames_done;
 }
 
 int lcd_display_slots(void)

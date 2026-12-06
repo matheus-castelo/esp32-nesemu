@@ -58,6 +58,7 @@ extern bitmap_t *vid_getbuffer(void);
 
 extern int  vid_init(int width, int height, viddriver_t *osd_driver);
 extern void vid_shutdown(void);
+extern void vid_reset_framebuffer(void);
 
 extern int  vid_setmode(int width, int height);
 extern void vid_setpalette(rgb_t *pal);
@@ -65,6 +66,12 @@ extern void vid_setpalette(rgb_t *pal);
 extern void vid_blit(bitmap_t *bitmap, int src_x, int src_y, int dest_x, 
                      int dest_y, int blit_width, int blit_height);
 extern void vid_flush(void);
+
+/* Ponteiro para dados do framebuffer reservado no setup() */
+extern uint8_t *fb_pixel_data;
+
+/* Pool de memoria reservado no setup para o framebuffer */
+extern uint8_t *framebuffer_pool;
 
 #endif /* _VID_DRV_H_ */
 

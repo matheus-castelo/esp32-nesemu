@@ -25,6 +25,7 @@
 #include "sd_roms.h"
 
 #define IMPORT_BUF_SIZE  4096
+#define IMPORT_TMP_PATH  "/nesbak.tmp"
 
 static void log_msg(const char *fmt, ...)
 {
@@ -57,9 +58,12 @@ int rom_import_sd_entry(const sd_rom_entry_t *item)
    uint32_t erase_size;
    uint32_t dst;
    uint32_t done;
+   uint32_t old_total = 0;
+   uint32_t old_erase = 0;
    int last_pct = -1;
    int rc = -1;
    bool flash_touched = false;
+   bool have_backup = false;
    esp_err_t err;
    int64_t t0;
 
@@ -122,6 +126,79 @@ int rom_import_sd_entry(const sd_rom_entry_t *item)
       f.close();
       loading_fail("Sem memoria para importar", "Feche o jogo e tente de novo");
       return -6;
+   }
+
+   {
+      roms_header_t old_hdr;
+
+      err = esp_partition_read(part, 0, &old_hdr, sizeof(old_hdr));
+      if (ESP_OK == err && 0 == memcmp(old_hdr.magic, ROMS_MAGIC, 4) &&
+          old_hdr.count > 0 && old_hdr.total >= sizeof(roms_header_t) &&
+          old_hdr.total <= part->size && old_hdr.data_off <= old_hdr.total &&
+          old_hdr.index_off >= sizeof(roms_header_t) &&
+          (uint32_t)old_hdr.count * sizeof(roms_entry_t) <=
+             old_hdr.data_off - old_hdr.index_off)
+      {
+         File bak;
+         uint32_t copied;
+
+         old_total = old_hdr.total;
+         old_erase = (old_total + 0xFFFu) & ~0xFFFu;
+         if (old_erase > part->size)
+            old_erase = part->size;
+
+         loading_status(item->name, "Salvando backup do jogo atual...",
+                        LCD_COLOR_ORANGE);
+
+         SD.remove(IMPORT_TMP_PATH);
+         bak = SD.open(IMPORT_TMP_PATH, FILE_WRITE);
+         if (!bak)
+         {
+            log_msg("nao consegui criar o backup '%s'", IMPORT_TMP_PATH);
+            loading_fail("Falha ao criar backup", "Libere espaco no cartao SD");
+            f.close();
+            free(buf);
+            return -8;
+         }
+
+         copied = 0;
+         while (copied < old_total)
+         {
+            uint32_t want = old_total - copied;
+
+            if (want > IMPORT_BUF_SIZE)
+               want = IMPORT_BUF_SIZE;
+
+            err = esp_partition_read(part, copied, buf, want);
+            if (ESP_OK != err || bak.write(buf, want) != want)
+            {
+               log_msg("falha ao copiar o backup em 0x%x", (unsigned)copied);
+               bak.close();
+               SD.remove(IMPORT_TMP_PATH);
+               loading_fail("Falha ao criar backup", "Veja o log serial");
+               f.close();
+               free(buf);
+               return -9;
+            }
+
+            copied += want;
+         }
+
+         bak.flush();
+         if ((uint32_t)bak.size() != old_total)
+         {
+            log_msg("backup com tamanho errado");
+            bak.close();
+            SD.remove(IMPORT_TMP_PATH);
+            loading_fail("Falha ao criar backup", "Veja o log serial");
+            f.close();
+            free(buf);
+            return -9;
+         }
+
+         bak.close();
+         have_backup = true;
+      }
    }
 
    loading_status(item->name, "Apagando a area de ROMs...", LCD_COLOR_ORANGE);
@@ -253,7 +330,7 @@ int rom_import_sd_entry(const sd_rom_entry_t *item)
    }
 
    {
-      roms_header_t check;
+      roms_header_t check = { 0 };
 
       err = esp_partition_read(part, 0, buf, sizeof(check));
       if (ESP_OK == err)
@@ -287,6 +364,7 @@ int rom_import_sd_entry(const sd_rom_entry_t *item)
 
    loading_progress(100, item->name);
    loading_done("Jogo gravado na flash!");
+   SD.remove(IMPORT_TMP_PATH);
    free(buf);
    return 0;
 
@@ -296,10 +374,78 @@ fail:
 
    if (flash_touched)
    {
+      bool restored = false;
 
-      uint32_t zero = 0;
-      (void)esp_partition_write(part, 0, &zero, sizeof(zero));
-      (void)romstore_init();
+      if (have_backup && old_total > 0)
+      {
+         File bak = SD.open(IMPORT_TMP_PATH, FILE_READ);
+
+         if (bak)
+         {
+            uint32_t erased = 0;
+            bool ok = true;
+
+            while (erased < old_erase)
+            {
+               uint32_t chunk = old_erase - erased;
+
+               if (chunk > 65536u)
+                  chunk = 65536u;
+
+               if (ESP_OK != esp_partition_erase_range(part, erased, chunk))
+               {
+                  ok = false;
+                  break;
+               }
+
+               erased += chunk;
+            }
+
+            dst = 0;
+            while (ok && dst < old_total)
+            {
+               uint32_t want = old_total - dst;
+               size_t n;
+               size_t w;
+
+               if (want > IMPORT_BUF_SIZE)
+                  want = IMPORT_BUF_SIZE;
+
+               n = bak.read(buf, want);
+               if (0 == n)
+               {
+                  ok = false;
+                  break;
+               }
+
+               w = (n + 3u) & ~3u;
+               if (w > n)
+                  memset(buf + n, 0xFF, w - n);
+
+               if (ESP_OK != esp_partition_write(part, dst, buf, w))
+               {
+                  ok = false;
+                  break;
+               }
+
+               dst += (uint32_t)w;
+            }
+
+            bak.close();
+
+            if (ok && 0 == romstore_init())
+               restored = true;
+         }
+      }
+
+      if (!restored)
+      {
+         uint32_t zero = 0;
+         (void)esp_partition_write(part, 0, &zero, sizeof(zero));
+         (void)romstore_init();
+      }
+
+      SD.remove(IMPORT_TMP_PATH);
    }
 
    loading_fail("Falha ao importar o jogo", "Veja o log serial");

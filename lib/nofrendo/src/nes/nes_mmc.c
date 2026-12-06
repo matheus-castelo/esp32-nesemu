@@ -159,6 +159,30 @@ void mmc_bankrom(int size, uint32 address, int bank)
    nes6502_setcontext(&mmc_cpu);
 }
 
+/* SRAM bankswitching (mapper 69 FME-7) */
+void mmc_bankram(int size, uint32 address, int bank)
+{
+   nes6502_context mmc_cpu;
+   int total;
+   int offset;
+   int page;
+
+   if (NULL == mmc.cart || NULL == mmc.cart->sram || 8 != size)
+      return;
+
+   total = 0x400 * mmc.cart->sram_banks;
+   if (total <= 0)
+      return;
+
+   offset = (bank * 0x2000) % total;
+   page = address >> NES6502_BANKSHIFT;
+
+   nes6502_getcontext(&mmc_cpu);
+   mmc_cpu.mem_page[page] = mmc.cart->sram + offset;
+   mmc_cpu.mem_page[page + 1] = mmc_cpu.mem_page[page] + 0x1000;
+   nes6502_setcontext(&mmc_cpu);
+}
+
 /* Check to see if this mapper is supported */
 bool mmc_peek(int map_num)
 {
@@ -240,7 +264,10 @@ mmc_t *mmc_create(rominfo_t *rominfo)
 
    temp = malloc(sizeof(mmc_t));
    if (NULL == temp)
+   {
+      nes_log_printf("mmc: sem RAM para o mapper %d\n", rominfo->mapper_number);
       return NULL;
+   }
 
    memset(temp, 0, sizeof(mmc_t));
 

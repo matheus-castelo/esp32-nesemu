@@ -1,5 +1,5 @@
 /*
-** menu.h -- menu de selecao dos ROMs gravados na flash
+** menu.h -- menu de selecao dos ROMs da flash e do cartao SD
 */
 
 #ifndef ESP32_NESEMU_MENU_H

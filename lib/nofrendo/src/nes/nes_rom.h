@@ -65,6 +65,8 @@ extern int rom_checkmagic(const char *filename);
 extern rominfo_t *rom_load(const char *filename);
 extern void rom_free(rominfo_t **rominfo);
 extern char *rom_getinfo(rominfo_t *rominfo);
+extern void rom_prepare(const char *filename);
+extern void rom_cancel_prepare(void);
 
 
 #endif /* _NES_ROM_H_ */

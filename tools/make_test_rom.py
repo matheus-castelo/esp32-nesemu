@@ -70,7 +70,8 @@ class Asm:
         text = text.strip()
         m = LABEL_RE.match(text)
         if m:
-            return None, m.group(1), self._num(m.group(3)) * (1 if m.group(2) == "+" else -1)
+            delta = 1 if m.group(2) == "+" else -1
+            return None, m.group(1), self._num(m.group(3)) * delta
         if text in self.labels:
             return self.labels[text], None, 0
         try:
@@ -142,13 +143,13 @@ class Asm:
             return
 
         if mn not in MODES:
-            raise ValueError("instrucao desconhecida: %s" % mn)
+            raise ValueError(f"instrucao desconhecida: {mn}")
 
         table = MODES[mn]
         mode, value, label, delta = self._operand(operand)
 
         if mode == "none":
-            raise ValueError("%s sem operando" % mn)
+            raise ValueError(f"{mn} sem operando")
 
         if mode == "imm":
             self.code.append(table["imm"])
@@ -174,9 +175,17 @@ class Asm:
             return
 
         if mode == "idxx":
-            mode = "zpx" if (value is not None and value < 0x100 and "zpx" in table) else "absx"
+            mode = (
+                "zpx"
+                if value is not None and value < 0x100 and "zpx" in table
+                else "absx"
+            )
         elif mode == "idxy":
-            mode = "zpy" if (value is not None and value < 0x100 and "zpy" in table) else "absy"
+            mode = (
+                "zpy"
+                if value is not None and value < 0x100 and "zpy" in table
+                else "absy"
+            )
         else:
             if value is not None and value < 0x100 and "zp" in table:
                 mode = "zp"
@@ -184,7 +193,7 @@ class Asm:
                 mode = "abs"
 
         if mode not in table:
-            mode = "abs" if "abs" in table else list(table.keys())[0]
+            mode = "abs" if "abs" in table else next(iter(table.keys()))
 
         self.code.append(table[mode])
 
@@ -446,7 +455,7 @@ def main():
     with open(args.output, "wb") as fh:
         fh.write(rom)
 
-    print("ROM de teste -> %s (%d bytes)" % (args.output, len(rom)))
+    print(f"ROM de teste -> {args.output} ({len(rom)} bytes)")
     return 0
 
 if __name__ == "__main__":

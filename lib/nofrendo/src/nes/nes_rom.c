@@ -39,6 +39,10 @@
 
 extern char *osd_getromdata();
 
+/* Arena reservada no setup (main.cpp); ver src/emu_arena.h. */
+extern void *emu_arena_alloc(size_t size);
+extern int emu_arena_owns(const void *ptr);
+
 /* Max length for displayed filename */
 #define  ROM_DISP_MAXLEN   20
 
@@ -82,6 +86,83 @@ typedef struct inesheader_s
 #define  SRAM_BANK_LENGTH  0x0400
 #define  VRAM_BANK_LENGTH  0x2000
 
+/* Buffers pre-alocados antes de nes_create(), enquanto o heap ainda tem um
+** bloco contiguo grande. O rom_load apenas assume a posse deles. */
+static uint8 *s_pre_sram = NULL;
+static uint8 *s_pre_vram = NULL;
+
+static bool rom_header_needs_sram(const inesheader_t *head)
+{
+   int mapper = (head->mapper_hinybble & 0xF0) | (head->rom_type >> 4);
+
+   if (head->rom_type & (ROM_BATTERY | ROM_TRAINER))
+      return true;
+
+   return (5 == mapper || 19 == mapper || 69 == mapper);
+}
+
+void rom_prepare(const char *filename)
+{
+   inesheader_t head;
+   const unsigned char *rom;
+
+   (void)filename;
+
+   if (NULL != s_pre_sram)
+   {
+      if (!emu_arena_owns(s_pre_sram))
+         free(s_pre_sram);
+      s_pre_sram = NULL;
+   }
+
+   if (NULL != s_pre_vram)
+   {
+      if (!emu_arena_owns(s_pre_vram))
+         free(s_pre_vram);
+      s_pre_vram = NULL;
+   }
+
+   rom = (const unsigned char *)osd_getromdata();
+   if (NULL == rom || 0 != memcmp(rom, ROM_INES_MAGIC, 4))
+      return;
+
+   memcpy(&head, rom, sizeof(head));
+
+   if (rom_header_needs_sram(&head))
+   {
+      s_pre_sram = (uint8 *)emu_arena_alloc(SRAM_BANK_LENGTH * 8);
+      if (NULL == s_pre_sram)
+         s_pre_sram = malloc(SRAM_BANK_LENGTH * 8);
+   }
+
+   if (0 == head.vrom_banks)
+   {
+      s_pre_vram = (uint8 *)emu_arena_alloc(VRAM_LENGTH);
+      if (NULL == s_pre_vram)
+         s_pre_vram = malloc(VRAM_LENGTH);
+   }
+
+   nes_log_printf("rom: pre-alocacao sram=%p vram=%p\n",
+                  (void *)s_pre_sram, (void *)s_pre_vram);
+}
+
+void rom_cancel_prepare(void)
+{
+   if (NULL != s_pre_sram)
+   {
+      if (!emu_arena_owns(s_pre_sram))
+         free(s_pre_sram);
+      s_pre_sram = NULL;
+   }
+
+   if (NULL != s_pre_vram)
+   {
+      if (!emu_arena_owns(s_pre_vram))
+         free(s_pre_vram);
+      s_pre_vram = NULL;
+   }
+}
+
 /* Save battery-backed RAM */
 static void rom_savesram(rominfo_t *rominfo)
 {
@@ -111,7 +192,16 @@ static void rom_loadsram(rominfo_t *rominfo)
 static int rom_allocsram(rominfo_t *rominfo)
 {
    /* Load up SRAM */
-   rominfo->sram = malloc(SRAM_BANK_LENGTH * rominfo->sram_banks);
+   if (NULL != s_pre_sram)
+   {
+      rominfo->sram = s_pre_sram;
+      s_pre_sram = NULL;
+   }
+   else
+   {
+      rominfo->sram = malloc(SRAM_BANK_LENGTH * rominfo->sram_banks);
+   }
+
    if (NULL == rominfo->sram)
    {
       gui_sendmsg(GUI_RED, "Could not allocate space for battery RAM");
@@ -175,12 +265,14 @@ static int rom_loadrom(unsigned char **rom, rominfo_t *rominfo)
    }
    else
    {
-      rominfo->vram = malloc(VRAM_LENGTH);
+      rominfo->vram = (NULL != s_pre_vram) ? s_pre_vram : malloc(VRAM_LENGTH);
       if (NULL == rominfo->vram)
       {
+         nes_log_printf("rom: sem RAM para VRAM (8 kB)\n");
          gui_sendmsg(GUI_RED, "Could not allocate space for VRAM");
          return -1;
       }
+      s_pre_vram = NULL;
       memset(rominfo->vram, 0, VRAM_LENGTH);
    }
 
@@ -414,6 +506,26 @@ char *rom_getinfo(rominfo_t *rominfo)
    return info;
 }
 
+/* Alguns mappers usam PRG RAM mesmo sem bateria (MMC5, Namco 163 e FME-7).
+** Nos demais casos, alocar os 8 kB de SRAM sem necessidade tira RAM do
+** framebuffer e impede jogos com CHR RAM de iniciar no ESP32. */
+static bool rom_needs_sram(const rominfo_t *rominfo)
+{
+   if (rominfo->flags & (ROM_FLAG_BATTERY | ROM_FLAG_TRAINER))
+      return true;
+
+   switch (rominfo->mapper_number)
+   {
+   case 5:
+   case 19:
+   case 69:
+      return true;
+
+   default:
+      return false;
+   }
+}
+
 /* Load a ROM image into memory */
 rominfo_t *rom_load(const char *filename)
 {
@@ -422,7 +534,10 @@ rominfo_t *rom_load(const char *filename)
 
    rominfo = malloc(sizeof(rominfo_t));
    if (NULL == rominfo)
+   {
+      nes_log_printf("rom: sem RAM para rominfo\n");
       return NULL;
+   }
 
    memset(rominfo, 0, sizeof(rominfo_t));
 
@@ -433,16 +548,19 @@ rominfo_t *rom_load(const char *filename)
    /* Make sure we really support the mapper */
    if (false == mmc_peek(rominfo->mapper_number))
    {
+      nes_log_printf("rom: mapper %d sem driver\n", rominfo->mapper_number);
       gui_sendmsg(GUI_RED, "Mapper %d not yet implemented", rominfo->mapper_number);
       goto _fail;
    }
 
-   /* iNES format doesn't tell us if we need SRAM, so
-   ** we have to always allocate it -- bleh!
-   ** UNIF, TAKE ME AWAY!  AAAAAAAAAA!!!
-   */
-   if (rom_allocsram(rominfo))
+   /* O formato iNES nao informa se o jogo usa PRG RAM. Alocamos apenas
+   ** quando ha bateria/trainer ou quando o mapper pode mapear essa RAM;
+   ** assim os jogos sem save nao consomem 8 kB preciosos no ESP32. */
+   if (rom_needs_sram(rominfo) && rom_allocsram(rominfo))
+   {
+      nes_log_printf("rom: sem RAM para SRAM (mapper %d)\n", rominfo->mapper_number);
       goto _fail;
+   }
 
       rom_loadtrainer(&rom, rominfo);
 
@@ -482,12 +600,12 @@ void rom_free(rominfo_t **rominfo)
 
    rom_savesram(*rominfo);
 
-   if ((*rominfo)->sram)
+   if ((*rominfo)->sram && !emu_arena_owns((*rominfo)->sram))
       free((*rominfo)->sram);
    /* rominfo->rom e rominfo->vrom apontam para a imagem .nes mapeada na flash
    ** (ver osd_getromdata()), nao para memoria alocada: nunca dar free() neles,
    ** senao o heap e corrompido. */
-   if ((*rominfo)->vram)
+   if ((*rominfo)->vram && !emu_arena_owns((*rominfo)->vram))
       free((*rominfo)->vram);
 
    free(*rominfo);
