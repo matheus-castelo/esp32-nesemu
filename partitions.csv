@@ -1,6 +1,13 @@
-# Name,   Type, SubType, Offset,  Size
-# Note: if you change the phy_init or app partition offset, make sure to change the offset in Kconfig.projbuild
-nvs,      data, nvs,     0x9000,  0x6000
-phy_init, data, phy,     0xf000,  0x1000
-factory,  app,  factory, 0x10000, 0x0E0000
-nesgame,  0x40, 0x01,    0x100000, 0x300000
+# ESP32-NESEMU — tabela de particoes (flash 4 MB)
+#
+# Name,     Type, SubType, Offset,   Size,     Flags
+#
+# app: 1.625 MB @ 0x10000 (Arduino+BT+nofrendo mede ~1.27 MB)
+# saves: 128 KB @ 0x1B0000 (LittleFS: saves de GB/GBC e SRAM do NES)
+# roms: 2.19 MB @ 0x1D0000 (container com varios .nes, mapeado via mmap)
+nvs,        data, nvs,     0x9000,   0x4000,
+otadata,    data, ota,     0xD000,   0x2000,
+phy_init,   data, phy,     0xF000,   0x1000,
+factory,    app,  factory, 0x10000,  0x1A0000,
+saves,      data, spiffs,  0x1B0000, 0x20000,
+roms,       data, 0x40,    0x1D0000, 0x230000,

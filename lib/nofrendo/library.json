@@ -1,0 +1,12 @@
+{
+  "name": "nofrendo",
+  "version": "3.0.0",
+  "description": "Nofrendo NES emulator core (CPU 6502, PPU, APU, mappers)",
+  "keywords": "nes, emulator, nofrendo, retro",
+  "license": "GPL-2.0-or-later",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "build": {
+    "srcDir": "src"
+  }
+}

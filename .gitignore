@@ -1,4 +1,15 @@
 build/
+.pio/
 sdkconfig.old
 *.nes
+roms/
+copy/
+__pycache__/
+*.pyc
+*.md
+!README.md
+!AGENTS.md
+!.github/copilot-instructions.md
+compile_commands.json
+*.zip
 
